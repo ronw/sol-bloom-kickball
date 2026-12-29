@@ -7,6 +7,10 @@ export class SoundSystem {
     this.ctx = null;
     this.muted = false;
     this.audioCache = new Map();
+    this.decodedBuffers = new Map();
+    this.activeVoiceSource = null;
+    this.activeHtmlAudio = null;
+    this.pendingVoiceTimeout = null;
     this.cricketsTimer = 0;
   }
 
@@ -25,16 +29,110 @@ export class SoundSystem {
 
   toggleMute() {
     this.muted = !this.muted;
+    if (this.muted) this.stopActiveVoice();
     return this.muted;
   }
 
+  stopActiveVoice() {
+    if (this.pendingVoiceTimeout) {
+      clearTimeout(this.pendingVoiceTimeout);
+      this.pendingVoiceTimeout = null;
+    }
+    if (this.activeVoiceSource) {
+      try { this.activeVoiceSource.stop(); } catch (_) {}
+      this.activeVoiceSource = null;
+    }
+    if (this.activeHtmlAudio) {
+      try {
+        this.activeHtmlAudio.pause();
+        this.activeHtmlAudio.currentTime = 0;
+      } catch (_) {}
+      this.activeHtmlAudio = null;
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
   /**
-   * Plays a custom recorded voice clip if configured in `roster.js` (`COACH_CONFIG.voiceClips`),
-   * returning true if played.
+   * Plays Coach's synthesized voice sample (after a brief whistle delay if a whistle just blew),
+   * falling back to browser SpeechSynthesis if a custom un-recorded key is ever triggered.
+   */
+  playCoachCall(key, voiceClips = {}, delayMs = 0, fallbackText = '') {
+    if (this.muted) return false;
+    this.unlock();
+    this.stopActiveVoice();
+
+    const trigger = () => {
+      this.pendingVoiceTimeout = null;
+      if (this.muted) return;
+      const played = this.playVoiceClipIfConfigured(key, voiceClips);
+      if (!played && fallbackText && window.speechSynthesis) {
+        try {
+          const u = new SpeechSynthesisUtterance(fallbackText);
+          u.pitch = 0.85;
+          u.rate = 1.05;
+          u.volume = 0.95;
+          window.speechSynthesis.speak(u);
+        } catch (_) {}
+      }
+    };
+
+    if (delayMs > 0) {
+      this.pendingVoiceTimeout = setTimeout(trigger, delayMs);
+    } else {
+      trigger();
+    }
+    return true;
+  }
+
+  /**
+   * Plays a voice clip configured in `roster.js` (`COACH_CONFIG.voiceClips`),
+   * preferring low-latency Web Audio buffer playback with HTMLAudioElement fallback.
    */
   playVoiceClipIfConfigured(key, voiceClips = {}) {
     if (this.muted || !voiceClips || !voiceClips[key]) return false;
     const url = voiceClips[key];
+
+    if (this.ctx) {
+      if (this.decodedBuffers.has(url)) {
+        this._playDecodedVoiceBuffer(this.decodedBuffers.get(url));
+        return true;
+      }
+      fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('404'))))
+        .then((ab) => this.ctx.decodeAudioData(ab))
+        .then((buf) => {
+          this.decodedBuffers.set(url, buf);
+          if (!this.muted) this._playDecodedVoiceBuffer(buf);
+        })
+        .catch(() => {
+          this._playHtmlAudioFallback(url);
+        });
+      return true;
+    }
+
+    return this._playHtmlAudioFallback(url);
+  }
+
+  _playDecodedVoiceBuffer(buffer) {
+    if (!this.ctx || !buffer) return;
+    if (this.activeVoiceSource) {
+      try { this.activeVoiceSource.stop(); } catch (_) {}
+    }
+    const src = this.ctx.createBufferSource();
+    const gain = this.ctx.createGain();
+    src.buffer = buffer;
+    gain.gain.setValueAtTime(0.92, this.ctx.currentTime);
+    src.connect(gain).connect(this.ctx.destination);
+    src.onended = () => {
+      if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+    };
+    this.activeVoiceSource = src;
+    src.start(0);
+  }
+
+  _playHtmlAudioFallback(url) {
     try {
       let audio = this.audioCache.get(url);
       if (!audio) {
@@ -42,6 +140,7 @@ export class SoundSystem {
         this.audioCache.set(url, audio);
       }
       audio.currentTime = 0;
+      this.activeHtmlAudio = audio;
       audio.play().catch(() => {});
       return true;
     } catch (_) {

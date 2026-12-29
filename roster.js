@@ -40,14 +40,32 @@ export const COACH_CONFIG = {
     shoeColor: '#2b2d30',
     hasWhistle: true
   },
-  // Optional custom audio file paths (e.g. 'audio/water_break.mp3'). Leave null to use Web Audio SFX + speech banners.
+  // Synthesized Coach voice clips (can be replaced anytime with custom .mp3/.wav recordings!)
   voiceClips: {
-    waterBreak: null,
-    lastLicks: null,
-    noBouncies: null,
-    out: null,
-    safe: null,
-    playBall: null
+    playBall: 'audio/coach/playBall.mp3',
+    strike: 'audio/coach/strike.mp3',
+    strikeOut: 'audio/coach/strikeOut.mp3',
+    ballWide: 'audio/coach/ballWide.mp3',
+    ballBouncy: 'audio/coach/ballBouncy.mp3',
+    walk: 'audio/coach/walk.mp3',
+    foul: 'audio/coach/foul.mp3',
+    foulBunt: 'audio/coach/foulBunt.mp3',
+    foulOut: 'audio/coach/foulOut.mp3',
+    out: 'audio/coach/out.mp3',
+    pegOut: 'audio/coach/pegOut.mp3',
+    headShotSafe: 'audio/coach/headShotSafe.mp3',
+    caromOut: 'audio/coach/caromOut.mp3',
+    safe: 'audio/coach/safe.mp3',
+    homeRun: 'audio/coach/homeRun.mp3',
+    swishHR: 'audio/coach/swishHR.mp3',
+    waterBreak: 'audio/coach/waterBreak.mp3',
+    gettingDark: 'audio/coach/gettingDark.mp3',
+    streetlights: 'audio/coach/streetlights.mp3',
+    lastLicks: 'audio/coach/lastLicks.mp3',
+    toddlerOnField: 'audio/coach/toddlerOnField.mp3',
+    interference: 'audio/coach/interference.mp3',
+    newKid: 'audio/coach/newKid.mp3',
+    kidGoingHome: 'audio/coach/kidGoingHome.mp3'
   },
   quotes: {
     playBall: ['PLAY BALL!', 'HERE WE GO, EYES READY!', 'LET\'S HAVE A CLEAN GAME!'],
@@ -619,8 +637,19 @@ export function loadActiveRoster() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.kids) && parsed.kids.length >= 12) {
+        const mergedClips = { ...COACH_CONFIG.voiceClips };
+        if (parsed.coach?.voiceClips) {
+          for (const [k, v] of Object.entries(parsed.coach.voiceClips)) {
+            if (v) mergedClips[k] = v;
+          }
+        }
         return {
-          coach: { ...COACH_CONFIG, ...(parsed.coach || {}), appearance: { ...COACH_CONFIG.appearance, ...(parsed.coach?.appearance || {}) } },
+          coach: {
+            ...COACH_CONFIG,
+            ...(parsed.coach || {}),
+            appearance: { ...COACH_CONFIG.appearance, ...(parsed.coach?.appearance || {}) },
+            voiceClips: mergedClips
+          },
           kids: parsed.kids
         };
       }

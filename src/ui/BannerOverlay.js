@@ -71,12 +71,12 @@ export class BannerOverlay {
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '800 13px system-ui, -apple-system, sans-serif';
+    ctx.font = '800 17px system-ui, -apple-system, sans-serif';
     const textW = ctx.measureText(text).width;
-    const boxW = Math.max(110, textW + 24);
-    const boxH = 30;
-    const bx = Math.min(LOGICAL_WIDTH - boxW * 0.5 - 16, Math.max(boxW * 0.5 + 16, coachX - 18));
-    const by = coachY - 76;
+    const boxW = Math.max(140, textW + 32);
+    const boxH = 38;
+    const bx = Math.min(LOGICAL_WIDTH - boxW * 0.5 - 16, Math.max(boxW * 0.5 + 16, coachX - 24));
+    const by = coachY - 82;
 
     ctx.translate(bx, by);
     ctx.beginPath();
@@ -138,13 +138,13 @@ export class BannerOverlay {
     ctx.scale(popScale, popScale);
     ctx.rotate(-0.018);
 
-    ctx.font = '900 44px "Trebuchet MS", Impact, system-ui, sans-serif';
+    ctx.font = '900 46px "Trebuchet MS", Impact, system-ui, sans-serif';
     const titleW = ctx.measureText(title).width;
-    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
+    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
     const subW = subtitle ? ctx.measureText(subtitle).width : 0;
 
-    const w = Math.max(430, titleW + 86, subW + 76);
-    const h = subtitle ? 112 : 88;
+    const w = Math.max(460, titleW + 96, subW + 86);
+    const h = subtitle ? 122 : 96;
 
     // Comic drop shadow
     ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
@@ -167,11 +167,11 @@ export class BannerOverlay {
 
     // Top mini-badge pill
     if (theme.badge) {
-      ctx.font = '800 12px system-ui, sans-serif';
-      const bw = ctx.measureText(theme.badge).width + 24;
+      ctx.font = '800 15px system-ui, sans-serif';
+      const bw = ctx.measureText(theme.badge).width + 28;
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.roundRect(-bw / 2, -h / 2 - 13, bw, 22, 11);
+      ctx.roundRect(-bw / 2, -h / 2 - 15, bw, 27, 13);
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = theme.border;
@@ -179,24 +179,24 @@ export class BannerOverlay {
       ctx.fillStyle = '#fde047';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(theme.badge, 0, -h / 2 - 2);
+      ctx.fillText(theme.badge, 0, -h / 2 - 1.5);
     }
 
     // Main comic title
-    ctx.font = '900 43px "Trebuchet MS", Impact, system-ui, sans-serif';
+    ctx.font = '900 45px "Trebuchet MS", Impact, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 5;
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-    const titleY = subtitle ? -12 : 2;
+    const titleY = subtitle ? -13 : 2;
     ctx.strokeText(title, 0, titleY);
     ctx.fillStyle = theme.text;
     ctx.fillText(title, 0, titleY);
 
     if (subtitle) {
-      ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 20px system-ui, -apple-system, sans-serif';
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(subtitle, 0, 27);
+      ctx.fillText(subtitle, 0, 30);
     }
 
     ctx.restore();

@@ -25,7 +25,7 @@ import { drawCharacter, drawKickball } from '../entities/KidRenderer.js';
 import { BackgroundLife } from '../entities/BackgroundLife.js';
 import { LightingSystem, TIME_PHASES } from '../ui/LightingSystem.js';
 import { BannerOverlay } from '../ui/BannerOverlay.js';
-import { PITCH_TYPES, renderWorldTacticalOverlays, renderScreenHUD } from '../ui/HUDRenderer.js';
+import { PITCH_TYPES, PITCH_BAR_LAYOUT, renderWorldTacticalOverlays, renderScreenHUD } from '../ui/HUDRenderer.js';
 
 const BASE_COORDS = [BASES.home, BASES.first, BASES.second, BASES.third, BASES.home];
 
@@ -587,13 +587,15 @@ export class GameEngine {
       this.pitchUI.typeIndex = (this.pitchUI.typeIndex + 1) % PITCH_TYPES.length;
     }
 
-    // Tap directly on pitch selector pills at bottom of canvas!
+    // Tap directly on pitch selector cards at bottom of canvas!
     if (inputFrame.canvasTap) {
       const sx = inputFrame.canvasTap.x * LOGICAL_WIDTH;
       const sy = inputFrame.canvasTap.y * LOGICAL_HEIGHT;
-      const barX = (LOGICAL_WIDTH - 520) * 0.5;
-      if (sy >= LOGICAL_HEIGHT - 92 && sy <= LOGICAL_HEIGHT - 36 && sx >= barX && sx <= barX + 520) {
-        const idx = Math.floor((sx - barX) / 131);
+      const { cardW, cardH, gap, totalW, bottomMargin } = PITCH_BAR_LAYOUT;
+      const barX = (LOGICAL_WIDTH - totalW) * 0.5;
+      const barY = LOGICAL_HEIGHT - cardH - bottomMargin;
+      if (sy >= barY - 6 && sy <= barY + cardH + 6 && sx >= barX && sx <= barX + totalW) {
+        const idx = Math.floor((sx - barX) / (cardW + gap));
         if (idx >= 0 && idx < PITCH_TYPES.length) {
           this.pitchUI.typeIndex = idx;
           return;
@@ -722,12 +724,11 @@ export class GameEngine {
     if (!contact.hit) {
       // Whiffed swing & miss! Counts as a Strike!
       this.strikes += 1;
-      this.sound.playWhistle('short');
       if (this.strikes >= 3) {
         this._coachSay('strikeOut', 'short');
         this._recordOutAndQueueNext('STRIKE THREE — OUT!');
       } else {
-        this.banners.showCoachBubble(`SWING AND A MISS — STRIKE ${this.strikes}!`, 1.8);
+        this._coachSay('strike', 'short');
         this._queueNextPitch(1.0);
       }
       return;
@@ -1222,9 +1223,18 @@ export class GameEngine {
 
     // 1. Receiving a teammate's throw!
     if (this.ball.mode === 'throw') {
+      const targetBaseName = this.ball.throwTargetBase;
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
       this.sound.playCatch();
+      // If a runner JUST arrived safely on that target base ahead of the throw, Coach calls "SAFE!"
+      if (targetBaseName && BASES[targetBaseName]) {
+        const bPos = BASES[targetBaseName];
+        const safeRunner = this.runners.find((r) => !r.isOut && !r.scored && r.isOnBase && Math.hypot(r.x - bPos.x, r.y - bPos.y) < 18);
+        if (safeRunner && Math.hypot(fielder.x - bPos.x, fielder.y - bPos.y) < 28) {
+          this._coachSay('safe', null);
+        }
+      }
       return;
     }
 
@@ -1883,19 +1893,21 @@ export class GameEngine {
   _coachSay(quoteCategory, whistlePattern = 'short', voiceKey = null) {
     const list = this.coachConfig?.quotes?.[quoteCategory] || ['PLAY ON!'];
     const line = list[Math.floor(Math.random() * list.length)];
-    this.banners.showCoachBubble(line, 2.5);
+    this.banners.showCoachBubble(line, 2.6);
 
-    this.coachEntity.anim = quoteCategory.includes('Safe')
+    this.coachEntity.anim = quoteCategory.includes('Safe') || quoteCategory === 'safe'
       ? 'callSafe'
       : quoteCategory.includes('Out') || quoteCategory === 'out' || quoteCategory === 'pegOut'
         ? 'callOut'
         : 'whistle';
-    this.coachEntity.animTimer = 1.3;
+    this.coachEntity.animTimer = 1.4;
 
     if (whistlePattern) this.sound.playWhistle(whistlePattern);
-    if (voiceKey) {
-      this.sound.playVoiceClipIfConfigured(voiceKey, this.coachConfig.voiceClips);
-    }
+
+    // Every Coach call speaks its synthesized voice clip right after the whistle chirp!
+    const clipKey = (voiceKey && this.coachConfig?.voiceClips?.[voiceKey]) ? voiceKey : quoteCategory;
+    const whistleDelayMs = whistlePattern === 'long' ? 320 : whistlePattern === 'double' ? 250 : whistlePattern ? 130 : 0;
+    this.sound.playCoachCall(clipKey, this.coachConfig?.voiceClips, whistleDelayMs, line);
   }
 
   _moveEntityToward(ent, tx, ty, maxStep) {

@@ -395,16 +395,19 @@ export function drawCharacter(ctx, {
   // Optional player name pill above active character
   if (label) {
     ctx.save();
-    ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
-    const w = ctx.measureText(label).width + 10;
-    ctx.translate(0, -52);
-    roundRect(ctx, -w / 2, -9, w, 14, 6);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.font = '800 14.5px system-ui, -apple-system, sans-serif';
+    const w = ctx.measureText(label).width + 16;
+    ctx.translate(0, -55);
+    roundRect(ctx, -w / 2, -12, w, 21, 8);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
     ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.stroke();
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, -2);
+    ctx.fillText(label, 0, -1.5);
     ctx.restore();
   }
 

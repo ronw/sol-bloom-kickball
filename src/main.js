@@ -10,9 +10,13 @@ import { GameEngine } from './game/GameEngine.js';
 const canvas = document.getElementById('game-canvas');
 const modalTitle = document.getElementById('modal-title');
 const modalOddsEvens = document.getElementById('modal-odds-evens');
+const modalControls = document.getElementById('modal-controls');
 const modalGameOver = document.getElementById('modal-gameover');
 
 const btnStartGame = document.getElementById('btn-start-game');
+const btnTitleControls = document.getElementById('btn-title-controls');
+const btnControlsHelp = document.getElementById('btn-controls-help');
+const btnCloseControls = document.getElementById('btn-close-controls');
 const btnPickOdds = document.getElementById('btn-pick-odds');
 const btnPickEvens = document.getElementById('btn-pick-evens');
 const btnPlayAgain = document.getElementById('btn-play-again');
@@ -38,6 +42,8 @@ const bgImage = document.getElementById('bg-playground');
 const sound = new SoundSystem();
 const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
+let controlsModalOpen = false;
+
 input.onFirstInteraction(() => {
   sound.unlock();
   syncUI();
@@ -61,22 +67,33 @@ const engine = new GameEngine({
   onUIChange: syncUI
 });
 
-// Expose on window for easy debugging & automated verification
 window.__solBloomGame = engine;
+
+function toggleControlsModal(forceState) {
+  controlsModalOpen = typeof forceState === 'boolean' ? forceState : !controlsModalOpen;
+  modalControls.hidden = !controlsModalOpen;
+  syncUI();
+}
+
+function toggleSoundMute() {
+  const muted = sound.toggleMute();
+  btnMute.textContent = muted ? '🔇 Muted [M]' : '🔊 Sound [M]';
+}
 
 function syncUI() {
   const st = engine.state;
-  modalTitle.hidden = st !== 'TITLE';
-  modalOddsEvens.hidden = st !== 'ODDS_EVENS';
-  modalGameOver.hidden = st !== 'GAME_OVER';
+  modalTitle.hidden = st !== 'TITLE' || controlsModalOpen;
+  modalOddsEvens.hidden = st !== 'ODDS_EVENS' || controlsModalOpen;
+  modalGameOver.hidden = st !== 'GAME_OVER' || controlsModalOpen;
+  modalControls.hidden = !controlsModalOpen;
 
   const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(st);
   btnWaterBreak.hidden = !inActiveMatch;
-  btnWaterBreak.textContent = engine.isPausedWaterBreak ? '▶️ Resume Game' : '💧 Water Break';
+  btnWaterBreak.textContent = engine.isPausedWaterBreak ? '▶️ Resume [P]' : '💧 Water Break [P]';
   btnWaterBreak.classList.toggle('active-break', engine.isPausedWaterBreak);
 
   // Touch HUD visibility & context-aware labels
-  touchHud.hidden = !(inActiveMatch && input.showTouchControls && !engine.isPausedWaterBreak);
+  touchHud.hidden = !(inActiveMatch && input.showTouchControls && !engine.isPausedWaterBreak && !controlsModalOpen);
 
   if (!touchHud.hidden) {
     const userBatting = engine.isUserTeamBatting();
@@ -124,6 +141,14 @@ btnStartGame.addEventListener('click', () => {
   engine.beginOddsOrEvens();
 });
 
+btnTitleControls.addEventListener('click', () => toggleControlsModal(true));
+btnControlsHelp.addEventListener('click', () => toggleControlsModal());
+btnCloseControls.addEventListener('click', () => toggleControlsModal(false));
+
+modalControls.addEventListener('click', (e) => {
+  if (e.target === modalControls) toggleControlsModal(false);
+});
+
 btnPickOdds.addEventListener('click', () => {
   sound.unlock();
   engine.resolveOddsOrEvens('odds');
@@ -141,6 +166,7 @@ btnPlayAgain.addEventListener('click', () => {
 
 btnWaterBreak.addEventListener('click', () => {
   sound.unlock();
+  if (controlsModalOpen) toggleControlsModal(false);
   engine.togglePauseWaterBreak();
 });
 
@@ -149,10 +175,25 @@ btnToggleTouch.addEventListener('click', () => {
   syncUI();
 });
 
-btnMute.addEventListener('click', () => {
-  const muted = sound.toggleMute();
-  btnMute.textContent = muted ? '🔇 Muted' : '🔊 Sound';
-});
+btnMute.addEventListener('click', () => toggleSoundMute());
+
+// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Controls Guide
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+    return;
+  }
+  if (e.code === 'KeyH' || (e.code === 'Slash' && e.shiftKey)) {
+    e.preventDefault();
+    toggleControlsModal();
+  } else if (e.code === 'KeyM') {
+    e.preventDefault();
+    toggleSoundMute();
+  } else if (e.code === 'Escape' && controlsModalOpen) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    toggleControlsModal(false);
+  }
+}, true);
 
 // Gamepad / Keyboard navigation support for modals (great for handheld consoles!)
 let modalGamepadCooldown = 0;
@@ -162,6 +203,13 @@ function checkModalGamepadShortcuts(dt) {
     return;
   }
   const f = input.frame;
+  if (controlsModalOpen) {
+    if (f.justPressedA || f.justPressedB) {
+      modalGamepadCooldown = 0.35;
+      toggleControlsModal(false);
+    }
+    return;
+  }
   if (engine.state === 'TITLE' && f.justPressedA) {
     modalGamepadCooldown = 0.35;
     engine.beginOddsOrEvens();
@@ -185,7 +233,11 @@ function loop(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
-  engine.update(rawDt);
+  if (!controlsModalOpen) {
+    engine.update(rawDt);
+  } else {
+    input.poll();
+  }
   checkModalGamepadShortcuts(rawDt);
   syncTouchContextIfChanged();
   engine.render();
@@ -211,7 +263,9 @@ const params = new URLSearchParams(window.location.search);
 const sceneParam = params.get('scene');
 if (sceneParam) {
   if (params.get('touch') === '1') input.showTouchControls = true;
-  if (sceneParam === 'atbat') {
+  if (sceneParam === 'controls') {
+    toggleControlsModal(true);
+  } else if (sceneParam === 'atbat') {
     engine.homeTeamIndex = engine.cpuTeamIndex;
     engine.awayTeamIndex = engine.userTeamIndex;
     engine._startHalfInning(true);
@@ -246,7 +300,6 @@ if (sceneParam) {
   } else if (sceneParam === 'waterbreak') {
     engine.resolveOddsOrEvens('odds');
     engine.togglePauseWaterBreak();
-    // Advance bench run animation so kids are gathered around benches drinking water
     for (let i = 0; i < 160; i++) engine._animateWaterBreakEntities(1 / 60);
   } else if (sceneParam === 'streetlights') {
     engine.homeTeamIndex = engine.userTeamIndex;

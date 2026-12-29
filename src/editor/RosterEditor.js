@@ -4,6 +4,9 @@
 
 import { loadActiveRoster, saveCustomRoster, resetCustomRoster, COACH_CONFIG, DEFAULT_KIDS_ROSTER } from '../../roster.js';
 import { drawCharacter } from '../entities/KidRenderer.js';
+import { SoundSystem } from '../audio/SoundSystem.js';
+
+const editorSound = new SoundSystem();
 
 const ANIMS = [
   { id: 'idle', label: 'Idle' },
@@ -237,9 +240,42 @@ function renderInspector() {
         </div>`;
     }
     html += `</div>`;
+  } else {
+    const sampleCalls = [
+      ['playBall', '🔊 Play Ball!'],
+      ['strike', '🔊 Striiike!'],
+      ['ballBouncy', '🔊 No Bouncies!'],
+      ['foul', '🔊 Foul Ball!'],
+      ['foulBunt', '🔊 Short of Line!'],
+      ['out', '🔊 You\'re Out!'],
+      ['pegOut', '🔊 Pegged Out!'],
+      ['headShotSafe', '🔊 Head Shot Safe!'],
+      ['caromOut', '🔊 Carom Catch!'],
+      ['homeRun', '🔊 Home Run!!'],
+      ['swishHR', '🔊 Nothing But Net!'],
+      ['waterBreak', '🔊 WATER BREAK!!'],
+      ['gettingDark', '🔊 Getting Dark!'],
+      ['streetlights', '🔊 Streetlights!'],
+      ['lastLicks', '🔊 Last Licks!!']
+    ];
+    html += `<h3>🔊 Audition Synthesized Coach Voice Calls</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        ${sampleCalls.map(([k, lbl]) => `<button type="button" class="anim-pill" data-voice="${k}">${lbl}</button>`).join('')}
+      </div>`;
   }
 
   inspectorEl.innerHTML = html;
+
+  inspectorEl.querySelectorAll('[data-voice]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.getAttribute('data-voice');
+      currentAnim = k.includes('Safe') ? 'callSafe' : k.includes('Out') || k === 'out' ? 'callOut' : 'whistle';
+      renderAnimPills();
+      editorSound.unlock();
+      editorSound.playWhistle(k === 'waterBreak' || k === 'streetlights' ? 'long' : 'short');
+      editorSound.playCoachCall(k, data.voiceClips, 150, k);
+    });
+  });
 
   // Bind live input listeners
   inspectorEl.querySelectorAll('[data-prop]').forEach((el) => {

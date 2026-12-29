@@ -22,16 +22,19 @@
 
       <!-- Top-Right Utility Controls -->
       <div id="top-toolbar">
-        <button id="btn-water-break" class="hud-pill" title="Call Water Break (Pause - P / Start)" hidden>
-          💧 Water Break
+        <button id="btn-water-break" class="hud-pill" title="Call Water Break (Pause - P / Esc / Start)" hidden>
+          💧 Water Break [P]
+        </button>
+        <button id="btn-controls-help" class="hud-pill" title="Show Keyboard, Mouse &amp; Controller Shortcuts [H]">
+          ⌨️ Controls [H]
         </button>
         <button id="btn-toggle-touch" class="hud-pill" title="Toggle On-Screen Touch Controls">
           🎮 Touch Pad
         </button>
-        <button id="btn-mute" class="hud-pill" title="Mute / Unmute Sound">
-          🔊 Sound
+        <button id="btn-mute" class="hud-pill" title="Mute / Unmute Sound [M]">
+          🔊 Sound [M]
         </button>
-        <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview & Customize Kids and Coach">
+        <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview &amp; Customize Kids and Coach">
           🧢 Roster Editor
         </a>
       </div>
@@ -47,12 +50,13 @@
             and playing till the streetlights turn on!
           </p>
           <div class="controls-mini-grid">
-            <div><strong>📱 Phone:</strong> Virtual Stick + A/B &amp; Tap Bases</div>
-            <div><strong>🕹️ Handheld:</strong> Left Stick + A/B + L1/R1</div>
-            <div><strong>💻 Laptop:</strong> WASD/Arrows + Space/Shift or Mouse</div>
+            <div><strong>⌨️ At Bat:</strong> <kbd>WASD</kbd>/<kbd>Arrows</kbd> Aim &amp; Loft • Hold &amp; Release <kbd>Space</kbd> Kick • <kbd>Shift</kbd> Hold Up</div>
+            <div><strong>⚾ Pitch &amp; Field:</strong> <kbd>1–4</kbd> Pitch Type • <kbd>Space</kbd> Pitch/Throw • <kbd>F</kbd> Peg Runner • <kbd>Shift</kbd> Dive</div>
+            <div><strong>🏃 Baserunning &amp; Pause:</strong> <kbd>E</kbd> Run Extra Base • <kbd>Q</kbd> Back / Tag Up • <kbd>P</kbd> Water Break • <kbd>H</kbd> All Keys</div>
           </div>
           <div class="modal-actions">
             <button id="btn-start-game" class="primary-btn">🔴 Play Kickball!</button>
+            <button id="btn-title-controls" class="secondary-btn">⌨️ Full Controls Guide</button>
             <a href="roster-editor.html" class="secondary-btn">🧢 Customize Kids &amp; Coach</a>
           </div>
         </div>
@@ -63,10 +67,63 @@
         <div class="modal-card">
           <div class="badge-tag">WHO GETS LAST LICKS?</div>
           <h2>"Once, Twice, Three… SHOOT!"</h2>
-          <p>Call <strong>Odds</strong> or <strong>Evens</strong> to see which team kicks second and gets <strong>Last Licks</strong>!</p>
+          <p class="subtitle">Call <strong>Odds</strong> (<kbd>Space</kbd> / <kbd>A</kbd>) or <strong>Evens</strong> (<kbd>Shift</kbd> / <kbd>B</kbd>) to decide who kicks second and gets <strong>Last Licks</strong>!</p>
           <div class="modal-actions">
-            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS</button>
-            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS</button>
+            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS [Space]</button>
+            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS [Shift]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full Keyboard, Mouse, Controller & Touch Shortcuts Modal -->
+      <div id="modal-controls" class="modal-overlay" hidden>
+        <div class="modal-card controls-guide-card">
+          <div class="badge-tag">CONTROLS &amp; KEYBOARD SHORTCUTS</div>
+          <h2>How to Play Sol Bloom Kickball</h2>
+          <div class="shortcuts-grid">
+            <div class="shortcut-box">
+              <h3>🔴 At Bat (Offense)</h3>
+              <ul>
+                <li><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd> — Aim Left / Right Field</li>
+                <li><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> — Loft (High Fly / Grounder)</li>
+                <li>Hold &amp; Release <kbd>Space</kbd> (or <kbd>Left-Click</kbd> / <kbd>Gamepad A</kbd>) — Charge Strength &amp; Kick</li>
+                <li><kbd>Shift</kbd> (or <kbd>Right-Click</kbd> / <kbd>Gamepad B</kbd>) — <strong>Hold Up!</strong> (Cancel kick on a Bouncy!)</li>
+              </ul>
+            </div>
+            <div class="shortcut-box">
+              <h3>🏃 Baserunning</h3>
+              <ul>
+                <li><strong>Smart Auto-Run</strong> — Runners advance automatically on fair hits!</li>
+                <li><kbd>E</kbd> (or <kbd>Gamepad R1</kbd>) — <strong>RUN!</strong> Stretch an extra base</li>
+                <li><kbd>Q</kbd> (or <kbd>Gamepad L1</kbd>) — <strong>BACK!</strong> Retreat or Tag Up on fly balls</li>
+              </ul>
+            </div>
+            <div class="shortcut-box">
+              <h3>⚾ Pitching (Defense)</h3>
+              <ul>
+                <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> or <kbd>R</kbd> (or <kbd>Gamepad X/Y</kbd>) — Choose Pitch (Fast, Slow, Curve, Bouncy Bait)</li>
+                <li><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd> — Aim across Home Plate</li>
+                <li><kbd>Space</kbd> (or <kbd>Left-Click</kbd> / <kbd>Gamepad A</kbd>) — Start &amp; Release Smooth-Roll Bar in Green!</li>
+              </ul>
+            </div>
+            <div class="shortcut-box">
+              <h3>🧤 Fielding, Throwing &amp; Pegging</h3>
+              <ul>
+                <li><kbd>WASD</kbd> or <kbd>Arrows</kbd> — Move highlighted fielder</li>
+                <li><kbd>Shift</kbd> (or <kbd>Gamepad B</kbd>) — <strong>Dive Catch</strong> (when near ball) or Switch Fielder</li>
+                <li><strong>Holding Ball:</strong> <kbd>Direction</kbd> + <kbd>Space</kbd> (or <strong>Click Base</strong>) — Throw (<kbd>→</kbd> 1B, <kbd>↑</kbd> 2B, <kbd>←</kbd> 3B, <kbd>↓</kbd> Home)</li>
+                <li><strong>Holding Ball:</strong> <kbd>F</kbd> or <kbd>Shift</kbd> or <kbd>Right-Click</kbd> — <strong>PEG</strong> nearest off-base runner!</li>
+              </ul>
+            </div>
+          </div>
+          <p class="global-keys-line">
+            <strong>Anytime Shortcuts:</strong>
+            <kbd>P</kbd> or <kbd>Esc</kbd> Call <strong>"WATER BREAK!"</strong> (Pause) &nbsp;•&nbsp;
+            <kbd>M</kbd> Mute/Unmute Sound &nbsp;•&nbsp;
+            <kbd>H</kbd> or <kbd>?</kbd> Toggle Controls Guide
+          </p>
+          <div class="modal-actions">
+            <button id="btn-close-controls" class="primary-btn">✅ Got It — Back to Game [Esc / H]</button>
           </div>
         </div>
       </div>
@@ -79,7 +136,7 @@
           <div id="gameover-scoreline" class="score-big">0 — 0</div>
           <p id="gameover-meta" class="subtitle"></p>
           <div class="modal-actions">
-            <button id="btn-play-again" class="primary-btn">🔄 Play Another Game</button>
+            <button id="btn-play-again" class="primary-btn">🔄 Play Another Game [Space]</button>
             <a href="roster-editor.html" class="secondary-btn">🧢 Tweak Roster</a>
           </div>
         </div>
