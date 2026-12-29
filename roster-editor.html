@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sol Bloom Kickball — Roster Preview &amp; Character Editor</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: #1e293b;
+      border-bottom: 2px solid #334155;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+      color: #fde047;
+    }
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button, .back-link {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-save { background: #16a34a; color: #fff; }
+    .btn-export { background: #0284c7; color: #fff; }
+    .btn-reset { background: #475569; color: #e2e8f0; }
+    .back-link { background: #dc2626; color: #fff; border: 2px solid #fde047; }
+    .btn-add { background: #eab308; color: #0f172a; width: 100%; justify-content: center; margin-bottom: 10px; }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 250px 340px 1fr;
+      gap: 18px;
+      padding: 18px;
+      max-width: 1460px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 1024px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 16px;
+      overflow-y: auto;
+      max-height: calc(100vh - 100px);
+    }
+    @media (max-width: 1024px) {
+      .panel { max-height: none; }
+    }
+
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .roster-item {
+      background: #0f172a;
+      border: 1.5px solid #334155;
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 9px 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .roster-item.active {
+      border-color: #fde047;
+      background: #1e3a8a;
+    }
+    .roster-item small {
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    #preview-canvas {
+      width: 100%;
+      height: 290px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #5d9451 0%, #4d7c43 65%, #c7956d 66%, #b4825a 100%);
+      border: 2px solid #475569;
+      display: block;
+    }
+    .anim-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .anim-pill {
+      background: #0f172a;
+      color: #cbd5e1;
+      border: 1px solid #475569;
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+    }
+    .anim-pill.active {
+      background: #0284c7;
+      color: #fff;
+      border-color: #fde047;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field.wide {
+      grid-column: 1 / -1;
+    }
+    label {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    input[type="text"], input[type="number"], select {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13.5px;
+    }
+    input[type="color"] {
+      width: 100%;
+      height: 34px;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      background: #0f172a;
+      cursor: pointer;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #fde047;
+    }
+    h3 {
+      margin: 16px 0 10px;
+      font-size: 14px;
+      color: #fde047;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid #334155;
+      padding-bottom: 5px;
+    }
+    h3:first-child { margin-top: 0; }
+    #toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #16a34a;
+      color: #fff;
+      font-weight: 800;
+      padding: 10px 18px;
+      border-radius: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🧢 Sol Bloom Kickball — Roster Preview &amp; Character Editor</h1>
+    <div class="header-actions">
+      <button id="btn-save" class="btn-save">💾 Save Changes</button>
+      <button id="btn-export" class="btn-export">📋 Copy roster.js Code</button>
+      <button id="btn-reset" class="btn-reset">↩️ Reset Defaults</button>
+      <a href="index.html" class="back-link">🔴 Back to Playground</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Column 1: Roster Selector -->
+    <section class="panel">
+      <button id="btn-add-kid" class="btn-add">➕ Add New Kid to Roster</button>
+      <div id="roster-count-label" style="font-size:12px;color:#94a3b8;margin-bottom:8px;"></div>
+      <div id="roster-list" class="roster-list"></div>
+    </section>
+
+    <!-- Column 2: Live Animated Canvas Stage -->
+    <section class="panel">
+      <h3>Live Playground Sprite Preview</h3>
+      <canvas id="preview-canvas" width="320" height="290"></canvas>
+      <div class="anim-pills" id="anim-pills"></div>
+      <p style="font-size:12px;color:#94a3b8;margin-top:12px;line-height:1.45;">
+        Changes preview immediately! Click <strong>Save Changes</strong> to play with your customized roster right away,
+        or <strong>Copy roster.js Code</strong> to paste permanently into <code>roster.js</code>.
+      </p>
+      <button id="btn-delete-kid" style="background:#991b1b;color:#fff;width:100%;justify-content:center;margin-top:8px;" hidden>
+        🗑️ Remove Kid from Roster
+      </button>
+    </section>
+
+    <!-- Column 3: Appearance & Stats Inspector -->
+    <section class="panel" id="inspector-panel"></section>
+  </main>
+
+  <div id="toast">Saved!</div>
+  <script type="module" src="src/editor/RosterEditor.js"></script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Sol Bloom Playground Kickball</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="portrait-warning" aria-hidden="true">
+    <div class="portrait-card">
+      <div class="portrait-icon">📱↻</div>
+      <h2>Rotate to Landscape!</h2>
+      <p>Sol Bloom Playground is wide 16:9 — turn your phone sideways for full-field kickball.</p>
+    </div>
+  </div>
+
+  <div id="stage-wrapper">
+    <div id="game-container">
+      <img id="bg-playground" src="sol%20bloom%20playround.jpeg" alt="" hidden />
+      <canvas id="game-canvas" width="1920" height="1080"></canvas>
+
+      <!-- Top-Right Utility Controls -->
+      <div id="top-toolbar">
+        <button id="btn-water-break" class="hud-pill" title="Call Water Break (Pause - P / Start)" hidden>
+          💧 Water Break
+        </button>
+        <button id="btn-toggle-touch" class="hud-pill" title="Toggle On-Screen Touch Controls">
+          🎮 Touch Pad
+        </button>
+        <button id="btn-mute" class="hud-pill" title="Mute / Unmute Sound">
+          🔊 Sound
+        </button>
+        <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview & Customize Kids and Coach">
+          🧢 Roster Editor
+        </a>
+      </div>
+
+      <!-- Title Screen Overlay -->
+      <div id="modal-title" class="modal-overlay">
+        <div class="modal-card title-card">
+          <div class="badge-tag">UPPER WEST SIDE • NYC SCHOOLYARD RULES</div>
+          <h1>SOL BLOOM<br /><span>PLAYGROUND KICKBALL</span></h1>
+          <p class="subtitle">
+            8-on-8 single-player playground kickball — smooth rollers only for strikes, 5-foul limit,
+            below-the-shoulder pegs, chain-link &amp; tree carom catches, fence-gap &amp; basketball-hoop Home Runs,
+            and playing till the streetlights turn on!
+          </p>
+          <div class="controls-mini-grid">
+            <div><strong>📱 Phone:</strong> Virtual Stick + A/B &amp; Tap Bases</div>
+            <div><strong>🕹️ Handheld:</strong> Left Stick + A/B + L1/R1</div>
+            <div><strong>💻 Laptop:</strong> WASD/Arrows + Space/Shift or Mouse</div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-start-game" class="primary-btn">🔴 Play Kickball!</button>
+            <a href="roster-editor.html" class="secondary-btn">🧢 Customize Kids &amp; Coach</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pre-Game "Odds or Evens!" Modal -->
+      <div id="modal-odds-evens" class="modal-overlay" hidden>
+        <div class="modal-card">
+          <div class="badge-tag">WHO GETS LAST LICKS?</div>
+          <h2>"Once, Twice, Three… SHOOT!"</h2>
+          <p>Call <strong>Odds</strong> or <strong>Evens</strong> to see which team kicks second and gets <strong>Last Licks</strong>!</p>
+          <div class="modal-actions">
+            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS</button>
+            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Modal -->
+      <div id="modal-gameover" class="modal-overlay" hidden>
+        <div class="modal-card">
+          <div id="gameover-badge" class="badge-tag">FINAL SCORE</div>
+          <h2 id="gameover-headline">GAME OVER!</h2>
+          <div id="gameover-scoreline" class="score-big">0 — 0</div>
+          <p id="gameover-meta" class="subtitle"></p>
+          <div class="modal-actions">
+            <button id="btn-play-again" class="primary-btn">🔄 Play Another Game</button>
+            <a href="roster-editor.html" class="secondary-btn">🧢 Tweak Roster</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touchscreen Virtual Controls Overlay -->
+      <div id="touch-hud" hidden>
+        <div id="touch-stick-zone">
+          <div id="touch-stick-ring">
+            <div id="touch-stick-knob"></div>
+          </div>
+        </div>
+
+        <div id="touch-runner-pills" hidden>
+          <button id="touch-btn-back" class="runner-pill back-pill">⏪ BACK!</button>
+          <button id="touch-btn-run" class="runner-pill run-pill">🏃 RUN!</button>
+        </div>
+
+        <div id="touch-actions">
+          <button id="touch-btn-pitch" class="touch-aux-btn" hidden>🔄 PITCH</button>
+          <button id="touch-btn-b" class="touch-btn btn-b">
+            <span class="btn-letter">B</span>
+            <span id="touch-label-b" class="btn-sub">HOLD UP</span>
+          </button>
+          <button id="touch-btn-a" class="touch-btn btn-a">
+            <span class="btn-letter">A</span>
+            <span id="touch-label-a" class="btn-sub">KICK</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
