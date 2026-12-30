@@ -477,11 +477,11 @@ function renderLiveControlsCard(ctx, engine) {
           ['F / SHIFT / R-Click', 'PEG Nearest Off-Base Runner!']
         ];
       } else {
-        heading = '🧤 FIELDING CONTROLS';
+        heading = '🧤 FIELDING (AUTO-CHASE ON)';
         rows = [
-          ['WASD or Arrows', 'Move Highlighted Fielder'],
-          ['SHIFT', 'Dive Catch / Switch Fielder'],
-          ['P (or Esc)', 'Call Water Break (Pause)']
+          ['Auto-Chase', 'Closest fielder runs to the ball automatically'],
+          ['WASD or Arrows', 'Manually Steer / Adjust Fielder'],
+          ['SHIFT', 'Dive Catch / Switch Fielder']
         ];
       }
     }

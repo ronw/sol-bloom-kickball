@@ -822,7 +822,8 @@ export class GameEngine {
     this.playElapsed = 0;
     this.flyBallCaught = false;
     this.infieldHoldTimer = 0;
-    this.softAssistTimer = 0.32;
+    this.userHoldAutoThrowTimer = 0;
+    this.backupFielder = null;
 
     const batter = this.getCurrentBatter();
     const batTeamIdx = this.half === 'top' ? this.awayTeamIndex : this.homeTeamIndex;
@@ -891,29 +892,58 @@ export class GameEngine {
     return forced;
   }
 
-  _selectClosestFielderToBall() {
-    if (this.fielders.length === 0) return;
-    // Predict ~0.45s ahead on rolling/flying ball
-    const px = this.ball.x + this.ball.vx * 0.45;
-    const py = this.ball.y + this.ball.vy * 0.45;
+  /**
+   * Predicts where a flying or rolling ball will land / can be intercepted!
+   */
+  _predictBallInterceptSpot() {
+    const b = this.ball;
+    let tx = b.x;
+    let ty = b.y;
+    if (b.z > 2 || b.vz > 18) {
+      // Solve z + vz*t - 0.5*390*t^2 = 0 for time until ground landing
+      const g = 390;
+      const disc = Math.max(0, b.vz * b.vz + 2 * g * Math.max(0, b.z));
+      const tLand = Math.min(2.6, (b.vz + Math.sqrt(disc)) / g);
+      tx = b.x + b.vx * tLand * 0.94;
+      ty = b.y + b.vy * tLand * 0.94;
+    } else {
+      tx = b.x + b.vx * 0.42;
+      ty = b.y + b.vy * 0.42;
+    }
+    return {
+      x: Math.max(68, Math.min(1875, tx)),
+      y: Math.max(136, Math.min(922, ty))
+    };
+  }
 
-    let best = this.fielders[0];
-    let bestDist = Infinity;
-    for (const f of this.fielders) {
-      // Keep Catcher near home unless ball is short near home plate
-      const rolePenalty = (f.role === 'C' && distanceFromHome(px, py) > 165) ? 240 : 0;
-      const d = Math.hypot(f.x - px, f.y - py) + rolePenalty;
-      if (d < bestDist) {
-        bestDist = d;
-        best = f;
+  _selectClosestFielderToBall(allowHysteresis = false) {
+    if (this.fielders.length === 0) return;
+    const target = this._predictBallInterceptSpot();
+
+    const ranked = this.fielders
+      .map((f) => {
+        const rolePenalty = (f.role === 'C' && distanceFromHome(target.x, target.y) > 155) ? 280 : 0;
+        const spd = 152 + (f.kid?.stats?.speed || 7) * 8.5;
+        // Rank by estimated time-to-intercept!
+        const score = (Math.hypot(f.x - target.x, f.y - target.y) + rolePenalty) / spd;
+        return { f, score };
+      })
+      .sort((a, b) => a.score - b.score);
+
+    const best = ranked[0].f;
+    if (allowHysteresis && this.selectedFielder) {
+      const curEntry = ranked.find((e) => e.f === this.selectedFielder);
+      if (curEntry && curEntry.score <= ranked[0].score + 0.14) {
+        this.backupFielder = ranked.find((e) => e.f !== this.selectedFielder && e.f.role !== 'C')?.f || null;
+        return;
       }
     }
     this.selectedFielder = best;
+    this.backupFielder = ranked.find((e) => e.f !== best && e.f.role !== 'C')?.f || null;
   }
 
   _updateBallInPlay(dt, inputFrame) {
     this.playElapsed += dt;
-    if (this.softAssistTimer > 0) this.softAssistTimer -= dt;
 
     // 1. Step 2.5D Ball & Playground Obstacles
     const ballEvents = this.ball.update(dt, this.runners);
@@ -1091,24 +1121,31 @@ export class GameEngine {
 
   _updateFielders(dt, inputFrame) {
     const userFielding = !this.isUserTeamBatting();
+    const hasManualMove = userFielding && Math.hypot(inputFrame.moveX, inputFrame.moveY) > 0.08;
 
-    // Allow switching active fielder with B when not holding ball (or Dive if close to ball!)
+    // Continuously keep the best-positioned fielder tracking the ball (unless user is actively steering/diving!)
+    if (this.ball.mode === 'inPlay' && !hasManualMove && (!this.selectedFielder || this.selectedFielder.diveTimer <= 0)) {
+      this._selectClosestFielderToBall(true);
+    }
+
+    // Allow Dive (when near ball) or manual fielder switch with B / Shift!
     if (userFielding && this.ball.mode !== 'held' && inputFrame.justPressedB && this.selectedFielder) {
       const distToBall = Math.hypot(this.selectedFielder.x - this.ball.x, this.selectedFielder.y - this.ball.y);
-      if (distToBall < 95 && this.selectedFielder.diveTimer <= 0) {
+      if (distToBall < 105 && this.selectedFielder.diveTimer <= 0) {
         // DIVE / LUNGING CATCH!
         this.selectedFielder.diveTimer = 0.38;
         const dx = this.ball.x - this.selectedFielder.x;
         const dy = this.ball.y - this.selectedFielder.y;
         const d = Math.max(1, Math.hypot(dx, dy));
-        this.selectedFielder.vx = (dx / d) * 310;
-        this.selectedFielder.vy = (dy / d) * 310;
+        this.selectedFielder.vx = (dx / d) * 315;
+        this.selectedFielder.vy = (dy / d) * 315;
       } else {
-        this._selectClosestFielderToBall();
+        this._selectClosestFielderToBall(false);
       }
     }
 
-    // Assign base-covering roles to non-selected AI teammates!
+    const interceptSpot = this._predictBallInterceptSpot();
+    // Assign base-covering roles to non-chasing teammates!
     const baseCoverMap = this._assignBaseCoverers();
 
     for (const f of this.fielders) {
@@ -1124,45 +1161,55 @@ export class GameEngine {
         // Fielder currently holding the ball!
         f.anim = 'idle';
         if (userFielding) {
-          // Player can walk with the ball (to tag a runner or step on a base!) OR throw/peg!
-          if (Math.hypot(inputFrame.moveX, inputFrame.moveY) > 0.08) {
-            f.x += inputFrame.moveX * moveSpeed * 0.85 * dt;
-            f.y += inputFrame.moveY * moveSpeed * 0.85 * dt;
+          if (hasManualMove) {
+            this.userHoldAutoThrowTimer = 0;
+            f.x += inputFrame.moveX * moveSpeed * 0.9 * dt;
+            f.y += inputFrame.moveY * moveSpeed * 0.9 * dt;
             f.anim = 'run';
             if (Math.abs(inputFrame.moveX) > 0.05) f.facing = inputFrame.moveX >= 0 ? 1 : -1;
+          } else {
+            // Auto-step onto an adjacent forced base (<56px), or auto-throw after 1.45s if player doesn't manually throw/peg!
+            const nearForcedPos = this._findNearbyForcedBasePos(f, 56);
+            if (nearForcedPos) {
+              this._moveEntityToward(f, nearForcedPos.x, nearForcedPos.y, moveSpeed * 0.95 * dt);
+            } else {
+              this.userHoldAutoThrowTimer += dt;
+              if (this.userHoldAutoThrowTimer >= 1.45) {
+                this.userHoldAutoThrowTimer = 0;
+                const smartBase = this._pickSmartThrowBase();
+                if (smartBase) {
+                  this._throwToBase(f, smartBase, f.kid?.stats?.arm || 7);
+                }
+              }
+            }
           }
           this._handlePlayerFielderWithBallInput(f, inputFrame);
         } else {
           this._handleAIFielderWithBall(f, dt, moveSpeed);
         }
-      } else if (userFielding && f === this.selectedFielder && this.ball.mode !== 'throw') {
-        // Human-controlled active chaser!
-        const hasManual = Math.hypot(inputFrame.moveX, inputFrame.moveY) > 0.08;
-        if (hasManual) {
+      } else if (f === this.selectedFielder && this.ball.mode !== 'held' && this.ball.mode !== 'throw') {
+        // Primary ball chaser: Automatic Fielding runs straight to predicted intercept spot unless user manually steers!
+        if (userFielding && hasManualMove) {
           f.x += inputFrame.moveX * moveSpeed * 1.06 * dt;
           f.y += inputFrame.moveY * moveSpeed * 1.06 * dt;
           f.anim = 'run';
           if (Math.abs(inputFrame.moveX) > 0.05) f.facing = inputFrame.moveX >= 0 ? 1 : -1;
-        } else if (this.softAssistTimer > 0 || this.input.activeInputDevice === 'touch') {
-          // Gentle soft-assist drift so off-camera / touch fielders start tracking smoothly
-          const assistRate = this.softAssistTimer > 0 ? 0.82 : 0.35;
-          this._moveEntityToward(f, this.ball.x, this.ball.y, moveSpeed * assistRate * dt);
         } else {
-          f.anim = 'idle';
+          this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * dt);
         }
+      } else if (
+        f === this.backupFielder &&
+        this.ball.mode === 'inPlay' &&
+        !baseCoverMap.has(f)
+      ) {
+        // Secondary backup outfielder trails toward the ball to back up deep bounces/caroms!
+        this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * 0.85 * dt);
+      } else if (baseCoverMap.has(f)) {
+        const basePos = baseCoverMap.get(f);
+        this._moveEntityToward(f, basePos.x, basePos.y, moveSpeed * 0.95 * dt);
       } else {
-        // AI Fielder movement: either primary ball chaser, throw target receiver, or base coverer!
-        if (!userFielding && f === this.selectedFielder && this.ball.mode !== 'held' && this.ball.mode !== 'throw') {
-          const tx = this.ball.x + this.ball.vx * 0.22;
-          const ty = this.ball.y + this.ball.vy * 0.22;
-          this._moveEntityToward(f, tx, ty, moveSpeed * dt);
-        } else if (baseCoverMap.has(f)) {
-          const basePos = baseCoverMap.get(f);
-          this._moveEntityToward(f, basePos.x, basePos.y, moveSpeed * 0.95 * dt);
-        } else {
-          // Drift back toward home position / backup
-          this._moveEntityToward(f, f.homeX, f.homeY, moveSpeed * 0.6 * dt);
-        }
+        // Drift back toward home position
+        this._moveEntityToward(f, f.homeX, f.homeY, moveSpeed * 0.65 * dt);
       }
 
       // Clamp fielders inside outer playground fence bounds
@@ -1269,8 +1316,24 @@ export class GameEngine {
 
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
+      this.userHoldAutoThrowTimer = 0;
       this.sound.playCatch();
     }
+  }
+
+  _findNearbyForcedBasePos(holder, maxRadius = 56) {
+    const forced = this._computeForcedTargets();
+    for (const r of this.runners) {
+      if (r.isOut || r.scored) continue;
+      const dest = r.startBase === 0 ? 1 : (forced.has(r.startBase) ? r.startBase + 1 : null);
+      if (dest && r.progress < dest - 0.01) {
+        const bPos = BASE_COORDS[dest];
+        if (Math.hypot(holder.x - bPos.x, holder.y - bPos.y) <= maxRadius) {
+          return bPos;
+        }
+      }
+    }
+    return null;
   }
 
   _handleCaughtFlyOrCarom(fielder, wasCarom) {
