@@ -640,9 +640,9 @@ export class GameEngine {
 
     switch (this.state) {
       case 'TODDLER_DELAY':
-        // Waiting for sibling/parent to escort toddler off outfield grass (handled via toddlerCleared event, plus safety cap)
+        // Waiting for sibling/parent to escort toddler back from the outfield grass across the blue track
         this.stateTimer += dt;
-        if (this.stateTimer > 6.0) {
+        if (this.stateTimer > 9.5) {
           this.backgroundLife.activeToddlerWander = null;
           this._enterPitchReadyState();
         }

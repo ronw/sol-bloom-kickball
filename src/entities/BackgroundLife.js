@@ -187,8 +187,9 @@ export class BackgroundLife {
       chaser,
       chaserSavedPos: chaser ? { x: chaser.x, y: chaser.y } : null,
       phase: 'wandering',
-      targetX: 985 + Math.random() * 110,
-      targetY: 365 + Math.random() * 75,
+      // Crosses the blue running track (x~820) and toddles well onto the green outfield turf!
+      targetX: 960 + Math.random() * 170,
+      targetY: 340 + Math.random() * 150,
       timer: 0
     };
     return true;
@@ -213,13 +214,21 @@ export class BackgroundLife {
       tw.timer += dt;
 
       if (tw.phase === 'wandering') {
-        const arrived = moveToward(tod, tw.targetX, tw.targetY, 72 * dt);
-        if (arrived || tw.timer > 2.4) {
+        // Toddler enthusiastically trots across the blue track and onto the outfield grass!
+        const arrived = moveToward(tod, tw.targetX, tw.targetY, 132 * dt);
+        // Once the toddler crosses onto the blue track (x > 800), sibling starts chasing them down!
+        if (tod.x > 800 && tw.chaser) {
+          const caughtUp = moveToward(tw.chaser, tod.x + 16, tod.y + 4, 175 * dt);
+          if (caughtUp && tod.x > 885) {
+            tw.phase = 'returning';
+          }
+        }
+        if (arrived || tw.timer > 4.2) {
           tw.phase = 'retrieving';
         }
       } else if (tw.phase === 'retrieving') {
         if (tw.chaser) {
-          const gotThere = moveToward(tw.chaser, tod.x + 14, tod.y + 4, 185 * dt);
+          const gotThere = moveToward(tw.chaser, tod.x + 14, tod.y + 4, 210 * dt);
           if (gotThere) {
             tw.phase = 'returning';
           }
@@ -227,10 +236,10 @@ export class BackgroundLife {
           tw.phase = 'returning';
         }
       } else if (tw.phase === 'returning') {
-        const todBack = moveToward(tod, tod.homeX, tod.homeY, 125 * dt);
+        const todBack = moveToward(tod, tod.homeX, tod.homeY, 165 * dt);
         let chaserBack = true;
         if (tw.chaser && tw.chaserSavedPos) {
-          chaserBack = moveToward(tw.chaser, tw.chaserSavedPos.x, tw.chaserSavedPos.y, 195 * dt);
+          chaserBack = moveToward(tw.chaser, tw.chaserSavedPos.x, tw.chaserSavedPos.y, 225 * dt);
         }
         if (todBack && chaserBack) {
           this.activeToddlerWander = null;
