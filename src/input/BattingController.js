@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Modular Batting Controller
+ * Sol Bloom Kickball — Modular Batting Controller
  *
  * Decouples batter input handling from ball physics so alternative batting mechanics
  * (e.g. Pre-Pitch Stance + Single-Tap, or Pull-Back Slingshot) can be swapped in via

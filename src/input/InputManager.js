@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Unified Cross-Platform Input Manager
+ * Sol Bloom Kickball — Unified Cross-Platform Input Manager
  *
  * Bridges Touchscreen (Virtual Stick + Action Buttons + Direct Canvas Base/Runner Taps),
  * Handheld Gaming Consoles (HTML5 Gamepad API), and Laptop (Keyboard + Mouse).

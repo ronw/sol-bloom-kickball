@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Large-Font Scoreboard, Meters & Live Keycap Controls Card
+ * Sol Bloom Kickball — Large-Font Scoreboard, Meters & Live Keycap Controls Card
  */
 
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT, BASES, MOUND, MIN_KICK_BUNT_RADIUS } from '../world/PlaygroundMap.js';

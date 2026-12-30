@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Cel-Shaded Cartoon Character & Prop Renderer
+ * Sol Bloom Kickball — Cel-Shaded Cartoon Character & Prop Renderer
  *
  * Matches the hand-inked, warm cel-shaded 3/4 top-down style of `sol bloom playround.jpeg`.
  * Scale reference in 1920×1080 logical space:

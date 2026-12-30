@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Browser Bootstrap & UI Wiring
+ * Sol Bloom Kickball — Browser Bootstrap & UI Wiring
  */
 
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from './world/PlaygroundMap.js';

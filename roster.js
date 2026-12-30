@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Character & Coach Roster Configuration
+ * Sol Bloom Kickball — Character & Coach Roster Configuration
  *
  * Easy-to-edit declarative roster! You can edit any kid (or add more beyond 20) right here,
  * or tweak them visually in `roster-editor.html` and click "Export roster.js" to paste back.

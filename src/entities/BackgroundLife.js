@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Living Playground Background NPCs, Toddlers & Particles
+ * Sol Bloom Kickball — Living Playground Background NPCs, Toddlers & Particles
  *
  * Includes:
  * - Outfield parents milling around & chatting (some completely ignoring the game)

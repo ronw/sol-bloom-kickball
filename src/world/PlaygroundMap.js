@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Calibrated Field & Obstacle Geometry
+ * Sol Bloom Kickball — Calibrated Field & Obstacle Geometry
  *
  * All coordinates are in 1920 × 1080 logical canvas space (exact 1 / 1.4 scale of the
  * 2688 × 1512 reference artwork `sol bloom playround.jpeg`).

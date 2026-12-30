@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Core Match & Gameplay State Engine
+ * Sol Bloom Kickball — Core Match & Gameplay State Engine
  */
 
 import { loadActiveRoster } from '../../roster.js';

@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Time-of-Day, Dusk, Apartment Windows & Streetlights Renderer
+ * Sol Bloom Kickball — Time-of-Day, Dusk, Apartment Windows & Streetlights Renderer
  */
 
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT, BUILDING_WINDOWS, STREETLIGHTS } from '../world/PlaygroundMap.js';

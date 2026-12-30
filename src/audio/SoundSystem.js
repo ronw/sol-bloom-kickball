@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Web Audio Synthesizer & Custom Voice-Clip Hook System
+ * Sol Bloom Kickball — Web Audio Synthesizer & Custom Voice-Clip Hook System
  */
 
 export class SoundSystem {

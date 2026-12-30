@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Event Splash Graphics & Coach Speech Bubbles
+ * Sol Bloom Kickball — Event Splash Graphics & Coach Speech Bubbles
  *
  * Renders nostalgic playground comic-style banners ("LAST LICKS!", "WATER BREAK!",
  * "IT'S GETTING DARK!", "STREETLIGHTS ARE ON!", "CAROM CATCH!", "NOTHING BUT NET!", etc.)
@@ -18,7 +18,7 @@ const BANNER_THEMES = {
   carom: { bg1: '#10b981', bg2: '#047857', border: '#fef08a', text: '#ffffff', badge: 'SOL BLOOM CAROM RULE!' },
   newKid: { bg1: '#14b8a6', bg2: '#0f766e', border: '#ffffff', text: '#ffffff', badge: 'JOINING THE SMALLER TEAM!' },
   goingHome: { bg1: '#6366f1', bg2: '#4338ca', border: '#fbcfe8', text: '#ffffff', badge: 'CALLED HOME AT THE GATE!' },
-  info: { bg1: '#1e293b', bg2: '#0f172a', border: '#38bdf8', text: '#f8fafc', badge: 'SOL BLOOM PLAYGROUND' }
+  info: { bg1: '#1e293b', bg2: '#0f172a', border: '#38bdf8', text: '#f8fafc', badge: 'SOL BLOOM KICKBALL' }
 };
 
 export class BannerOverlay {

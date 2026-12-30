@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — 2.5D Ball & Playground Obstacle Physics
+ * Sol Bloom Kickball — 2.5D Ball & Playground Obstacle Physics
  */
 
 import {

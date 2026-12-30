@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Playground Kickball — Live In-Browser Roster Preview & Character Editor
+ * Sol Bloom Kickball — Live In-Browser Roster Preview & Character Editor
  */
 
 import { loadActiveRoster, saveCustomRoster, resetCustomRoster, COACH_CONFIG, DEFAULT_KIDS_ROSTER } from '../../roster.js';
