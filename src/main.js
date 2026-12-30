@@ -30,6 +30,8 @@ const btnCycleKickMode = document.getElementById('btn-cycle-kickmode');
 const btnWaterBreak = document.getElementById('btn-water-break');
 const btnToggleTouch = document.getElementById('btn-toggle-touch');
 const btnMute = document.getElementById('btn-mute');
+const batterReadyBar = document.getElementById('batter-ready-bar');
+const btnBatterReady = document.getElementById('btn-batter-ready');
 
 const inningsSelector = document.getElementById('innings-selector');
 const battingModeSelector = document.getElementById('batting-mode-selector');
@@ -156,6 +158,9 @@ function syncUI() {
   const canSwapPitcher = inActiveMatch && !engine.isUserTeamBatting() && ['PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'].includes(st) && !engine.isPausedWaterBreak;
   btnSwapPitcher.hidden = !canSwapPitcher;
 
+  const showBatterReady = inActiveMatch && engine.isUserTeamBatting() && st === 'BATTER_READY' && !engine.isPausedWaterBreak && !anyOverlay;
+  if (batterReadyBar) batterReadyBar.hidden = !showBatterReady;
+
   syncSetupPills();
 
   // Touch HUD visibility & Team Captain context-aware labels
@@ -172,8 +177,13 @@ function syncUI() {
       } else {
         touchRunnerPills.hidden = true;
         const mode = engine.battingController.modeId;
-        touchLabelA.textContent = mode === 'runUp' ? 'RUN/KICK' : 'KICK!';
-        touchLabelB.textContent = mode === 'runUp' ? 'HOLD UP' : 'STYLE';
+        if (st === 'BATTER_READY') {
+          touchLabelA.textContent = 'READY!';
+          touchLabelB.textContent = '—';
+        } else {
+          touchLabelA.textContent = mode === 'slingshot' ? 'PULL' : mode === 'runUp' ? 'RUN/KICK' : 'KICK!';
+          touchLabelB.textContent = mode === 'slingshot' || mode === 'runUp' ? 'HOLD UP' : 'STYLE';
+        }
       }
     } else {
       touchRunnerPills.hidden = true;
@@ -272,6 +282,15 @@ btnToggleTouch.addEventListener('click', () => {
 });
 
 btnMute.addEventListener('click', () => toggleSoundMute());
+
+btnBatterReady?.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+});
+btnBatterReady?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  sound.unlock();
+  engine.signalBatterReady();
+});
 
 // Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals
 window.addEventListener('keydown', (e) => {

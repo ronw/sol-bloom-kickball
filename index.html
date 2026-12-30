@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Sol Bloom Kickball</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -26,7 +27,7 @@
           🔄 Swap Pitcher
         </button>
         <button id="btn-cycle-kickmode" class="hud-pill" title="Switch Batting Control Mode">
-          👟 Kick: 1-Tap
+          👟 Kick: Slingshot Pull
         </button>
         <button id="btn-water-break" class="hud-pill" title="Call Water Break (Pause - P / Esc / Start)" hidden>
           💧 Water Break [P]
@@ -47,39 +48,51 @@
 
       <!-- Title Screen Overlay -->
       <div id="modal-title" class="modal-overlay">
-        <div class="modal-card title-card">
-          <div class="badge-tag">TEAM CAPTAIN EDITION • UPPER WEST SIDE RULES</div>
-          <h1>SOL BLOOM<br /><span>KICKBALL</span></h1>
-          <p class="subtitle">
-            Play as <strong>Team Captain</strong>: control every pitch &amp; kick while your 8 kids field and run automatically!
-            Call defensive shifts, yell <strong>"PEG 'EM!"</strong> or <strong>"SEND 'EM!"</strong>, and play till the streetlights turn on.
-          </p>
-
-          <!-- Match Length & Batting Mode Selectors -->
-          <div class="setup-panel">
-            <div class="setup-row">
-              <span class="setup-label">Match Length:</span>
-              <div class="pill-group" id="innings-selector">
-                <button type="button" class="choice-pill" data-innings="3">⚡ 3 Innings</button>
-                <button type="button" class="choice-pill active" data-innings="5">🌇 5 Innings</button>
-                <button type="button" class="choice-pill" data-innings="9">🏟️ 9 Innings</button>
-              </div>
-            </div>
-            <div class="setup-row">
-              <span class="setup-label">Kick Style:</span>
-              <div class="pill-group" id="batting-mode-selector">
-                <button type="button" class="choice-pill active" data-batmode="pureTiming">1-Tap Timing</button>
-                <button type="button" class="choice-pill" data-batmode="sweetSpot">Foot Reticle</button>
-                <button type="button" class="choice-pill" data-batmode="runUp">2-Tap Run-Up</button>
-              </div>
-            </div>
-            <div id="batting-mode-desc" class="setup-hint"></div>
+        <div class="title-screen-stack">
+          <div class="title-logo-wrap">
+            <h1 class="sr-only">Sol Bloom Kickball</h1>
+            <img
+              src="assets/logo.png"
+              alt="Sol Bloom Kickball"
+              class="title-logo-img"
+              width="1100"
+              height="623"
+            />
           </div>
+          <div class="modal-card title-card">
+            <div class="badge-tag">TEAM CAPTAIN EDITION • UPPER WEST SIDE RULES</div>
+            <p class="subtitle">
+              Play as <strong>Team Captain</strong>: control every pitch &amp; kick while your 8 kids field and run automatically!
+              Call defensive shifts, yell <strong>"PEG 'EM!"</strong> or <strong>"SEND 'EM!"</strong>, and play till the streetlights turn on.
+            </p>
 
-          <div class="modal-actions">
-            <button id="btn-start-game" class="primary-btn">🔴 Play Kickball!</button>
-            <button id="btn-title-controls" class="secondary-btn">⌨️ Controls Guide</button>
-            <a href="roster-editor.html" class="secondary-btn">🧢 Customize Kids &amp; Coach</a>
+            <!-- Match Length & Batting Mode Selectors -->
+            <div class="setup-panel">
+              <div class="setup-row">
+                <span class="setup-label">Match Length:</span>
+                <div class="pill-group" id="innings-selector">
+                  <button type="button" class="choice-pill" data-innings="3">⚡ 3 Innings</button>
+                  <button type="button" class="choice-pill active" data-innings="5">🌇 5 Innings</button>
+                  <button type="button" class="choice-pill" data-innings="9">🏟️ 9 Innings</button>
+                </div>
+              </div>
+              <div class="setup-row">
+                <span class="setup-label">Kick Style:</span>
+                <div class="pill-group" id="batting-mode-selector">
+                  <button type="button" class="choice-pill active" data-batmode="slingshot">Slingshot Pull</button>
+                  <button type="button" class="choice-pill" data-batmode="pureTiming">1-Tap Timing</button>
+                  <button type="button" class="choice-pill" data-batmode="sweetSpot">Foot Reticle</button>
+                  <button type="button" class="choice-pill" data-batmode="runUp">2-Tap Run-Up</button>
+                </div>
+              </div>
+              <div id="batting-mode-desc" class="setup-hint"></div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btn-start-game" class="primary-btn">🔴 Play Kickball!</button>
+              <button id="btn-title-controls" class="secondary-btn">⌨️ Controls Guide</button>
+              <a href="roster-editor.html" class="secondary-btn">🧢 Customize Kids &amp; Coach</a>
+            </div>
           </div>
         </div>
       </div>
@@ -117,12 +130,11 @@
           <h2>How to Play Sol Bloom Kickball</h2>
           <div class="shortcuts-grid">
             <div class="shortcut-box">
-              <h3>🔴 At Bat (3 Swappable Kick Modes!)</h3>
+              <h3>🔴 At Bat (Slingshot Pull + Ready!)</h3>
               <ul>
-                <li><strong>1-Tap Timing:</strong> <kbd>A</kbd>/<kbd>D</kbd> Aim • <kbd>W</kbd>/<kbd>S</kbd> Kick Style (Grounder / Line / Big Boot) • <strong>1-Tap</strong> <kbd>Space</kbd> on time!</li>
-                <li><strong>Foot Reticle:</strong> <kbd>WASD</kbd> Move Sneaker Circle onto the rolling ball • <strong>1-Tap</strong> <kbd>Space</kbd> to boot!</li>
-                <li><strong>2-Tap Run-Up:</strong> Tap 1 <kbd>Space</kbd> to sprint up • Tap 2 to boot (<kbd>Shift</kbd> holds up on Bouncies!)</li>
-                <li>Switch modes anytime with <strong>👟 Kick</strong> in the top bar!</li>
+                <li><strong>Ready First:</strong> Click <strong>✋ READY!</strong> (or press <kbd>Space</kbd>/<kbd>R</kbd>) when you're set — the pitcher waits for you!</li>
+                <li><strong>Slingshot Pull (Default):</strong> Drag back to aim &amp; set power (Grounder → Line Drive → Big Boot), release as the ball hits Home Plate! Slide back or right-click to hold up.</li>
+                <li><strong>Other Modes:</strong> Switch anytime with <strong>👟 Kick</strong> in the top bar (1-Tap Timing, Foot Reticle, 2-Tap Run-Up).</li>
               </ul>
             </div>
             <div class="shortcut-box">
@@ -134,10 +146,10 @@
               </ul>
             </div>
             <div class="shortcut-box">
-              <h3>⚾ Pitching Duel + Spin Aftertouch</h3>
+              <h3>⚾ Slingshot Pitching + Spin Aftertouch</h3>
               <ul>
-                <li><kbd>1</kbd>–<kbd>4</kbd> or <kbd>R</kbd> — Pick Pitch (Fast, Changeup, Curve, Bouncy Bait)</li>
-                <li><kbd>A</kbd>/<kbd>D</kbd> Aim • <kbd>Space</kbd> Lock 4-Zone Bar (<strong>Gold</strong> = Perfect Roll, <strong>Red</strong> = Accidental Bouncy!)</li>
+                <li><strong>Drag Back &amp; Release:</strong> Pull back to aim across Home Plate &amp; control speed (Short = Changeup, Medium = Smooth, Deep = Heater, Red = Over-pull Bouncy!).</li>
+                <li><kbd>1</kbd>–<kbd>4</kbd> or Click Card — Style (Fast, Slow, Curve, Bouncy Bait) • <kbd>Space</kbd> Classic 4-Zone Bar.</li>
                 <li><strong>While Rolling:</strong> Steer <kbd>←</kbd>/<kbd>→</kbd> to curve spin — over-spinning makes it hop into a Bouncy!</li>
               </ul>
             </div>
@@ -175,6 +187,13 @@
             <a href="roster-editor.html" class="secondary-btn">🧢 Tweak Roster</a>
           </div>
         </div>
+      </div>
+
+      <!-- Batter Ready Prompt (Pitcher waits until batter clicks/taps READY or presses Space/R) -->
+      <div id="batter-ready-bar" hidden>
+        <button id="btn-batter-ready" type="button" class="ready-btn">
+          ✋ READY — PITCH IT! <span class="ready-key">[SPACE]</span>
+        </button>
       </div>
 
       <!-- Touchscreen Virtual Controls Overlay -->

@@ -160,7 +160,7 @@ export class GameEngine {
     this.batterEntity = null;
     this.gateTraveler = null;
 
-    // 4-Zone Precision Pitching UI state
+    // 4-Zone Precision + Slingshot Pitching UI state
     this.pitchUI = {
       typeIndex: 0,
       aimOffset: 0,
@@ -168,7 +168,11 @@ export class GameEngine {
       meterDir: 1,
       goldHalfWidth: 0.055,
       greenHalfWidth: 0.16,
-      yellowHalfWidth: 0.27
+      yellowHalfWidth: 0.27,
+      slingshotActive: false,
+      slingshotPull: 0,
+      slingshotOverPulled: false,
+      slingshotLabel: ''
     };
 
     this.hitstopTimer = 0;
@@ -443,10 +447,11 @@ export class GameEngine {
         anim: 'idle',
         diveTimer: 0,
         errorCooldown: 0,
+        throwDelay: 0,
         routeMistakeTimer: 0,
         routeOffsetX: 0,
         routeOffsetY: 0,
-        reactionDelay: kid.age <= 7 ? 0.24 : kid.age <= 9 ? 0.12 : 0.04
+        reactionDelay: kid.age <= 7 ? 0.42 : kid.age <= 9 ? 0.32 : 0.22
       };
     });
 
@@ -539,17 +544,34 @@ export class GameEngine {
 
   _enterPitchReadyState() {
     if (this.isUserTeamBatting()) {
-      this.state = 'PRE_PITCH';
-      this.stateTimer = 0.62;
+      // Wait for the batter to signal READY before the AI pitcher winds up!
+      this.state = 'BATTER_READY';
+      this.stateTimer = 0;
     } else {
       this.pitchUI.aimOffset = 0;
       this.pitchUI.meterPos = 0.12;
       this.pitchUI.meterDir = 1;
+      this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotPull = 0;
+      this.pitchUI.slingshotOverPulled = false;
+      this.pitchUI.slingshotLabel = '';
       this._computePitchMeterZones();
       this.state = 'PLAYER_PITCH_AIM';
       this.stateTimer = 0;
     }
     this.onUIChange();
+  }
+
+  /**
+   * Called when the human batter signals "READY!" so the AI pitcher begins their windup.
+   */
+  signalBatterReady() {
+    if (this.state !== 'BATTER_READY' || !this.isUserTeamBatting()) return false;
+    this.state = 'PRE_PITCH';
+    this.stateTimer = 0.56;
+    this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 54, 'READY!', '#4ade80');
+    this.onUIChange();
+    return true;
   }
 
   /**
@@ -648,8 +670,16 @@ export class GameEngine {
         }
         break;
 
+      case 'BATTER_READY':
+        // Pitcher waits on the mound until batter signals READY (Ready button, Space/Enter/R, or Gamepad A)!
+        this.battingController.update(dt, inputFrame, false);
+        if ((inputFrame.justPressedA && !inputFrame.drag?.justStarted) || inputFrame.justPressedPitchCycle) {
+          this.signalBatterReady();
+        }
+        break;
+
       case 'PRE_PITCH':
-        // User at bat: pre-aim & pick Kick Style while AI pitcher does a rhythmic windup on the mound!
+        // User at bat: pre-aim & pull back slingshot while AI pitcher does a rhythmic windup on the mound!
         this.battingController.update(dt, inputFrame, false);
         this.stateTimer -= dt;
         if (this.stateTimer <= 0.24) {
@@ -702,7 +732,7 @@ export class GameEngine {
   }
 
   _updateCamera(dt) {
-    const duelStates = ['PRE_PITCH', 'PITCHING', 'PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'];
+    const duelStates = ['BATTER_READY', 'PRE_PITCH', 'PITCHING', 'PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'];
     const wantZoom = !this.isPausedWaterBreak && duelStates.includes(this.state);
     const duelZoom = (this.isUserTeamBatting() && this.battingController.modeId === 'sweetSpot') ? 1.62 : 1.48;
     this.camera.targetZoom = wantZoom ? duelZoom : 1.0;
@@ -779,24 +809,151 @@ export class GameEngine {
     }
 
     // Tap directly on pitch selector cards at bottom of canvas!
-    if (inputFrame.canvasTap) {
+    const { cardW, cardH, gap, totalW, bottomMargin } = PITCH_BAR_LAYOUT;
+    const barX = (LOGICAL_WIDTH - totalW) * 0.5;
+    const barY = LOGICAL_HEIGHT - cardH - bottomMargin;
+    const isPointOnPitchBar = (normPt) => {
+      if (!normPt) return false;
+      const sx = normPt.x * LOGICAL_WIDTH;
+      const sy = normPt.y * LOGICAL_HEIGHT;
+      return sy >= barY - 10 && sy <= barY + cardH + 10 && sx >= barX - 8 && sx <= barX + totalW + 8;
+    };
+
+    if (inputFrame.canvasTap && isPointOnPitchBar(inputFrame.canvasTap)) {
       const sx = inputFrame.canvasTap.x * LOGICAL_WIDTH;
-      const sy = inputFrame.canvasTap.y * LOGICAL_HEIGHT;
-      const { cardW, cardH, gap, totalW, bottomMargin } = PITCH_BAR_LAYOUT;
-      const barX = (LOGICAL_WIDTH - totalW) * 0.5;
-      const barY = LOGICAL_HEIGHT - cardH - bottomMargin;
-      if (sy >= barY - 6 && sy <= barY + cardH + 6 && sx >= barX && sx <= barX + totalW) {
-        const idx = Math.floor((sx - barX) / (cardW + gap));
-        if (idx >= 0 && idx < PITCH_TYPES.length) {
-          this.pitchUI.typeIndex = idx;
-          return;
-        }
+      const idx = Math.floor((sx - barX) / (cardW + gap));
+      if (idx >= 0 && idx < PITCH_TYPES.length) {
+        this.pitchUI.typeIndex = idx;
+        this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotPull = 0;
+        return;
       }
     }
 
+    // --- SLINGSHOT PULL-BACK & RELEASE PITCHING (Mouse / Touch) ---
+    const drag = inputFrame.drag;
+    if (drag && (drag.active || drag.justReleased || drag.canceled) && !isPointOnPitchBar(drag.startNorm)) {
+      if (drag.canceled || inputFrame.justPressedB) {
+        this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotPull = 0;
+        this.pitchUI.slingshotOverPulled = false;
+        this.pitchUI.slingshotLabel = '';
+        return;
+      }
+
+      const dx = (drag.currNorm.x - drag.startNorm.x) * LOGICAL_WIDTH;
+      const dy = (drag.currNorm.y - drag.startNorm.y) * LOGICAL_HEIGHT;
+      const pullDist = Math.hypot(dx, dy);
+      const minPull = 22;
+      const maxPull = 220;
+
+      // Mound -> Home Plate unit axis and perpendicular
+      const ax = BASES.home.x - MOUND.x;
+      const ay = BASES.home.y - MOUND.y;
+      const aLen = Math.hypot(ax, ay);
+      const px = -ay / aLen;
+      const py = ax / aLen;
+
+      if (pullDist >= minPull) {
+        // Opposite launch vector (-dx, -dy) aims across Home Plate!
+        const latProj = ((-dx) * px + (-dy) * py) / Math.max(40, pullDist);
+        this.pitchUI.aimOffset = Math.max(-36, Math.min(36, latProj * 46));
+        const pullRatio = Math.max(0.12, Math.min(1, (pullDist - minPull) / (maxPull - minPull)));
+        this.pitchUI.slingshotActive = true;
+        this.pitchUI.slingshotPull = pullRatio;
+
+        const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
+        const overPulled = pullRatio >= 0.88 && baseType !== 'bouncy';
+        this.pitchUI.slingshotOverPulled = overPulled;
+
+        if (overPulled) {
+          this.pitchUI.slingshotLabel = '⚠️ OVER-PULL (BOUNCY!)';
+        } else if (baseType === 'bouncy') {
+          this.pitchUI.slingshotLabel = `BOUNCY BAIT (${Math.round(pullRatio * 100)}%)`;
+        } else if (baseType === 'curve') {
+          this.pitchUI.slingshotLabel = `SPIN CURVE (${Math.round(pullRatio * 100)}%)`;
+        } else if (pullRatio < 0.36) {
+          this.pitchUI.slingshotLabel = `CHANGEUP (${Math.round(pullRatio * 100)}%)`;
+        } else if (pullRatio < 0.72) {
+          this.pitchUI.slingshotLabel = `SMOOTH ROLL (${Math.round(pullRatio * 100)}%)`;
+        } else {
+          this.pitchUI.slingshotLabel = `HEATER (${Math.round(pullRatio * 100)}%)`;
+        }
+      } else {
+        this.pitchUI.slingshotActive = drag.active;
+        this.pitchUI.slingshotPull = 0;
+        this.pitchUI.slingshotOverPulled = false;
+        this.pitchUI.slingshotLabel = 'PULL BACK TO PITCH';
+      }
+
+      if (drag.justReleased) {
+        const pullRatio = this.pitchUI.slingshotPull;
+        const overPulled = this.pitchUI.slingshotOverPulled;
+        this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotPull = 0;
+        this.pitchUI.slingshotOverPulled = false;
+        this.pitchUI.slingshotLabel = '';
+
+        if (pullRatio < 0.12) {
+          return; // Released near center -> canceled pitch!
+        }
+
+        const team = this.getFieldingTeam();
+        const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
+        const pSkill = pitcher?.kid?.stats?.pitching || 7;
+        const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
+
+        // Map pull distance to speed (155..268 px/s) & pitch type!
+        const speedOverride = 152 + pullRatio * (102 + pSkill * 1.8);
+        let pType = baseType;
+        if (baseType === 'fast' || baseType === 'slow') {
+          pType = pullRatio < 0.36 ? 'slow' : 'fast';
+        }
+
+        let pitchTier = 'green';
+        let smoothQuality = 0.88;
+        if (overPulled) {
+          pitchTier = 'red';
+          smoothQuality = 0.22;
+          this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'OVER-PULLED — BOUNCY!', '#ef4444');
+        } else if ((pullRatio >= 0.50 && pullRatio <= 0.68) || (pullRatio >= 0.76 && pullRatio <= 0.84)) {
+          pitchTier = 'gold';
+          smoothQuality = 1.0;
+          this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, '✨ PERFECT ROLL!', '#fde047');
+          this._spawnImpactRing(MOUND.x, MOUND.y, '#fde047', 42);
+        }
+
+        if (pitcher) {
+          pitcher.anim = 'pitch';
+          const curStam = this.getPitcherStamina(team);
+          team.staminaMap[pitcher.id] = Math.max(15, curStam - 3.8);
+        }
+
+        if (pType === this.lastPitchType) this.repeatPitchCount += 1;
+        else {
+          this.lastPitchType = pType;
+          this.repeatPitchCount = 1;
+        }
+
+        this.ball.launchPitch({
+          type: pType,
+          aimOffset: this.pitchUI.aimOffset,
+          smoothQuality,
+          pitchTier,
+          pitcherSkill: pSkill,
+          speedOverride
+        });
+        this.aiSwingDecided = false;
+        this.aftertouchBouncedNotified = false;
+        this.state = 'PITCHING';
+      }
+      return;
+    }
+
+    // Keyboard / Gamepad Aim + Classic 4-Zone Meter fallback
     this.pitchUI.aimOffset = Math.max(-36, Math.min(36, this.pitchUI.aimOffset + inputFrame.moveX * 78 * dt));
 
-    if (inputFrame.justPressedA) {
+    if (inputFrame.justPressedA && !drag?.justStarted) {
       this.pitchUI.meterPos = 0.08;
       this.pitchUI.meterDir = 1;
       this.state = 'PLAYER_PITCH_METER';
@@ -951,8 +1108,8 @@ export class GameEngine {
     }
 
     if (Math.random() < swingProb) {
-      // If fooled by a Gold pitch or speed mixup, chance of a dramatic swing-and-miss whiff!
-      if (fooledByMixup && Math.random() < (this.ball.pitchTier === 'gold' ? 0.34 : 0.18)) {
+      // If fooled by a Gold pitch or speed mixup, mostly induce weak contact (grounders/bloopers) instead of boring auto-whiffs!
+      if (fooledByMixup && Math.random() < (this.ball.pitchTier === 'gold' ? 0.11 : 0.05)) {
         this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'FOOLED \'EM!', '#38bdf8');
         this._attemptBatterKick({ aimBias: 0, loftBias: 0, strength: 0.4, forceWhiff: true });
         return;
@@ -962,9 +1119,17 @@ export class GameEngine {
         this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'SITTING ON IT!', '#fb923c');
       }
 
-      const aimBias = (Math.random() * 1.7 - 0.85);
-      const loftBias = (power >= 8 ? 0.35 : 0.0) + (Math.random() - 0.5) * 0.7;
-      const strength = (sittingOnIt ? 0.96 : 0.72) + Math.random() * 0.22;
+      const aimBias = (Math.random() * 1.75 - 0.875);
+      const fooledWeak = fooledByMixup && Math.random() < 0.42;
+      if (fooledWeak) {
+        this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'OFF-BALANCE!', '#7dd3fc');
+      }
+      const loftBias = fooledWeak
+        ? (Math.random() < 0.65 ? -0.65 : 0.45)
+        : (power >= 8 ? 0.22 : -0.15) + (Math.random() - 0.5) * 0.65;
+      const strength = fooledWeak
+        ? 0.46 + Math.random() * 0.18
+        : (sittingOnIt ? 0.96 : 0.76) + Math.random() * 0.22;
       this._attemptBatterKick({ aimBias, loftBias, strength });
     }
   }
@@ -1009,6 +1174,9 @@ export class GameEngine {
       this.screenShake = 8.5;
       this._spawnImpactRing(BASES.home.x, BASES.home.y, '#fde047', 74);
       this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 52, 'CRUSHED!!', '#fde047');
+    } else if (contact.isGlancing) {
+      this._spawnImpactRing(BASES.home.x, BASES.home.y, '#94a3b8', 28);
+      this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 48, 'GLANCING KICK!', '#cbd5e1');
     } else {
       this._spawnImpactRing(BASES.home.x, BASES.home.y, '#ffffff', 38);
     }
@@ -1153,15 +1321,16 @@ export class GameEngine {
     this.ball.alreadyBobbled = false;
     for (const f of this.fielders) {
       f.errorCooldown = 0;
+      f.throwDelay = 0;
       const isOutfield = f.role.includes('F') || f.role === 'ROV' || f.role === 'OF';
       const age = f.kid?.age || 9;
       const misjudgeProb = isOutfield
-        ? Math.max(0.14, 0.46 - (age - 6) * 0.06)
-        : 0.08;
+        ? Math.max(0.24, 0.56 - (age - 6) * 0.06)
+        : 0.14;
       if (isHighFly && Math.random() < misjudgeProb) {
-        f.routeMistakeTimer = 0.55 + Math.random() * 0.35;
+        f.routeMistakeTimer = 0.65 + Math.random() * 0.35;
         const angle = Math.random() * Math.PI * 2;
-        const errDist = 58 + Math.random() * 44;
+        const errDist = 66 + Math.random() * 52;
         f.routeOffsetX = Math.cos(angle) * errDist;
         f.routeOffsetY = Math.sin(angle) * errDist;
       } else {
@@ -1228,7 +1397,7 @@ export class GameEngine {
     const ranked = this.fielders
       .map((f) => {
         const rolePenalty = (f.role === 'C' && distanceFromHome(target.x, target.y) > 155) ? 280 : 0;
-        const spd = 152 + (f.kid?.stats?.speed || 7) * 8.5;
+        const spd = 118 + (f.kid?.stats?.speed || 7) * 6.5;
         // Rank by estimated time-to-intercept!
         const score = (Math.hypot(f.x - target.x, f.y - target.y) + rolePenalty) / spd;
         return { f, score };
@@ -1385,7 +1554,7 @@ export class GameEngine {
       if (r.headShotGrace > 0) r.headShotGrace -= dt;
 
       const spdStat = r.kid?.stats?.speed || 7;
-      const pxPerSec = 148 + spdStat * 8.5;
+      const pxPerSec = 156 + spdStat * 8.5;
       // Average basepath leg is ~235px
       const baseUnitsPerSec = pxPerSec / 235;
 
@@ -1465,8 +1634,9 @@ export class GameEngine {
 
     for (const f of this.fielders) {
       const spdStat = f.kid?.stats?.speed || 7;
-      const moveSpeed = 152 + spdStat * 8.5;
+      const moveSpeed = 118 + spdStat * 6.5;
       if (f.errorCooldown > 0) f.errorCooldown = Math.max(0, f.errorCooldown - dt);
+      if (f.throwDelay > 0) f.throwDelay = Math.max(0, f.throwDelay - dt);
       if (f.routeMistakeTimer > 0) f.routeMistakeTimer = Math.max(0, f.routeMistakeTimer - dt);
 
       if (f.errorCooldown > 0.25) {
@@ -1479,7 +1649,9 @@ export class GameEngine {
         f.anim = 'dive';
       } else if (this.ball.mode === 'held' && this.ball.holder === f) {
         f.anim = 'idle';
-        if (userFielding) {
+        if (f.throwDelay > 0) {
+          // Brief gather & windup beat after scooping the ball!
+        } else if (userFielding) {
           // Team Captain Defense: Auto-fielders step onto nearby forced bases, OR flash a 1-button "PEG 'EM!" gamble window!
           const nearForcedPos = this._findNearbyForcedBasePos(f, 64);
           const exposed = this.getNearestExposedRunner(f);
@@ -1507,13 +1679,13 @@ export class GameEngine {
         // Primary automatic ball chaser (older 9-11yo kids can auto-dive on close fly/liner chances!)
         if (this.playElapsed >= (f.reactionDelay || 0)) {
           const distToBall = Math.hypot(f.x - this.ball.x, f.y - this.ball.y);
-          if (f.kid.age >= 9 && this.ball.z > 4 && this.ball.z <= 36 && distToBall > 26 && distToBall < 62 && Math.random() < 0.04) {
+          if (f.kid.age >= 9 && this.ball.z > 4 && this.ball.z <= 30 && distToBall > 22 && distToBall < 52 && Math.random() < 0.025) {
             f.diveTimer = 0.34;
             const dx = this.ball.x - f.x;
             const dy = this.ball.y - f.y;
             const d = Math.max(1, Math.hypot(dx, dy));
-            f.vx = (dx / d) * 290;
-            f.vy = (dy / d) * 290;
+            f.vx = (dx / d) * 235;
+            f.vy = (dy / d) * 235;
           } else {
             const tx = interceptSpot.x + (f.routeMistakeTimer > 0 ? f.routeOffsetX : 0);
             const ty = interceptSpot.y + (f.routeMistakeTimer > 0 ? f.routeOffsetY : 0);
@@ -1600,19 +1772,19 @@ export class GameEngine {
     let prob;
     if (kind === 'fly') {
       // Kids drop fly balls — especially younger outfielders, diving tries, hard liners & dusk!
-      prob = 0.36 - (age - 6) * 0.044; // 36% (6yo) .. 23% (9yo) .. 14% (11yo)
-      if (!isOutfield) prob *= 0.45;
-      if (fielder.diveTimer > 0) prob += 0.12;
-      if (speed2D > 290) prob += 0.09;
+      prob = 0.42 - (age - 6) * 0.044; // 42% (6yo) .. 29% (9yo) .. 20% (11yo)
+      if (!isOutfield) prob *= 0.55;
+      if (fielder.diveTimer > 0) prob += 0.14;
+      if (speed2D > 260) prob += 0.12;
       if (isDark) prob += 0.08;
     } else {
       // Grounder bobbles & through-the-legs nutmegs!
-      prob = 0.34 - (age - 6) * 0.040; // 34% (6yo) .. 22% (9yo) .. 14% (11yo)
-      if (!isOutfield) prob *= 0.38;
-      if (speed2D > 250) prob += 0.10;
+      prob = 0.36 - (age - 6) * 0.040; // 36% (6yo) .. 24% (9yo) .. 16% (11yo)
+      if (!isOutfield) prob *= 0.45;
+      if (speed2D > 240) prob += 0.12;
     }
 
-    return Math.random() < Math.max(0.04, Math.min(0.58, prob));
+    return Math.random() < Math.max(0.06, Math.min(0.62, prob));
   }
 
   _checkFielderBallPickup(fielder) {
@@ -1621,9 +1793,9 @@ export class GameEngine {
     if (this.ball.mode === 'throw' && this.ball.throwerId === fielder.id) return;
     if (this.ball.mode === 'peg' && this.ball.throwerId === fielder.id) return;
 
-    const reach = fielder.diveTimer > 0 ? 33 : 24;
+    const reach = fielder.diveTimer > 0 ? 26 : 18;
     const dist = Math.hypot(fielder.x - this.ball.x, fielder.y - this.ball.y);
-    if (dist > reach || this.ball.z > 42) return;
+    if (dist > reach || this.ball.z > 34) return;
 
     // 1. Receiving a teammate's throw!
     if (this.ball.mode === 'throw') {
@@ -1716,6 +1888,7 @@ export class GameEngine {
 
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
+      fielder.throwDelay = 0.28;
       this.pegWindowTimer = 0;
       this.sound.playCatch();
     }

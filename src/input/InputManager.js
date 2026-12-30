@@ -25,11 +25,23 @@ export class InputManager {
     this.touchStick = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
     this.touchButtons = { a: false, b: false, cancelA: false, adv: false, ret: false, pitchNext: false };
 
-    // Canvas pointer / tap state (in 1920×1080 logical coordinates, camera-adjusted by caller if needed)
+    // Canvas pointer / tap / slingshot drag state (in normalized 0..1 coordinates)
     this.pointer = { x: 960, y: 540, down: false, justTapped: false, rightDown: false, movedRecently: false };
     this._pendingTap = null;
     this._pendingDigitPitch = null;
     this._pendingUnlockCallback = null;
+
+    // Unified Mouse + Touch canvas drag state for Slingshot Pitching & Kicking!
+    this._drag = {
+      active: false,
+      pointerId: null,
+      pointerType: null,
+      startNorm: { x: 0.5, y: 0.5 },
+      currNorm: { x: 0.5, y: 0.5 },
+      justStarted: false,
+      justReleased: false,
+      canceled: false
+    };
 
     this.activeInputDevice = this.isTouchDevice ? 'touch' : 'keyboard';
 
@@ -67,6 +79,14 @@ export class InputManager {
       justPressedAdvance: false,
       justPressedRetreat: false,
       canvasTap: null, // { screenNormX, screenNormY }
+      drag: {
+        active: false,
+        justStarted: false,
+        justReleased: false,
+        canceled: false,
+        startNorm: { x: 0.5, y: 0.5 },
+        currNorm: { x: 0.5, y: 0.5 }
+      },
       device: this.activeInputDevice
     };
   }
@@ -97,9 +117,14 @@ export class InputManager {
       this.keys.clear();
       this.pointer.down = false;
       this.pointer.rightDown = false;
+      if (this._drag.active) {
+        this._drag.active = false;
+        this._drag.canceled = true;
+        this._drag.pointerId = null;
+      }
     });
 
-    // Canvas mouse / tap events
+    // Canvas mouse / touch tap & slingshot drag events
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.canvas.addEventListener('pointerdown', (e) => {
@@ -111,11 +136,29 @@ export class InputManager {
       const norm = this._clientToNorm(e.clientX, e.clientY);
       if (e.button === 2) {
         this.pointer.rightDown = true;
+        if (this._drag.active) {
+          this._drag.active = false;
+          this._drag.canceled = true;
+          this._drag.pointerId = null;
+        }
       } else {
         if (e.pointerType !== 'touch') {
           this.pointer.down = true;
         }
         this._pendingTap = norm;
+
+        // Begin canvas slingshot drag!
+        if (!this._drag.active) {
+          try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          this._drag.active = true;
+          this._drag.pointerId = e.pointerId;
+          this._drag.pointerType = e.pointerType;
+          this._drag.startNorm = { x: norm.x, y: norm.y };
+          this._drag.currNorm = { x: norm.x, y: norm.y };
+          this._drag.justStarted = true;
+          this._drag.justReleased = false;
+          this._drag.canceled = false;
+        }
       }
     });
 
@@ -124,15 +167,33 @@ export class InputManager {
         this.pointer.rightDown = false;
       } else {
         this.pointer.down = false;
+        if (this._drag.active && e.pointerId === this._drag.pointerId) {
+          const norm = this._clientToNorm(e.clientX, e.clientY);
+          this._drag.currNorm = { x: norm.x, y: norm.y };
+          this._drag.active = false;
+          this._drag.pointerId = null;
+          this._drag.justReleased = true;
+        }
+      }
+    });
+
+    window.addEventListener('pointercancel', (e) => {
+      if (this._drag.active && e.pointerId === this._drag.pointerId) {
+        this._drag.active = false;
+        this._drag.pointerId = null;
+        this._drag.canceled = true;
       }
     });
 
     this.canvas.addEventListener('pointermove', (e) => {
+      const norm = this._clientToNorm(e.clientX, e.clientY);
       if (e.pointerType === 'mouse') {
-        const norm = this._clientToNorm(e.clientX, e.clientY);
         this.pointer.x = norm.x * this.logicalWidth;
         this.pointer.y = norm.y * this.logicalHeight;
         this.pointer.movedRecently = true;
+      }
+      if (this._drag.active && e.pointerId === this._drag.pointerId) {
+        this._drag.currNorm = { x: norm.x, y: norm.y };
       }
     });
 
@@ -301,6 +362,15 @@ export class InputManager {
       this.touchButtons.cancelA = false;
     }
 
+    const dragSnapshot = {
+      active: this._drag.active,
+      justStarted: this._drag.justStarted,
+      justReleased: this._drag.justReleased,
+      canceled: this._drag.canceled,
+      startNorm: { x: this._drag.startNorm.x, y: this._drag.startNorm.y },
+      currNorm: { x: this._drag.currNorm.x, y: this._drag.currNorm.y }
+    };
+
     this.frame = {
       moveX: mx,
       moveY: my,
@@ -316,6 +386,7 @@ export class InputManager {
       justPressedAdvance: downAdv && !this.prevAdv,
       justPressedRetreat: downRet && !this.prevRet,
       canvasTap: this._pendingTap,
+      drag: dragSnapshot,
       device: this.activeInputDevice
     };
 
@@ -327,6 +398,9 @@ export class InputManager {
     this.prevRet = downRet;
     this._pendingTap = null;
     this._pendingDigitPitch = null;
+    this._drag.justStarted = false;
+    this._drag.justReleased = false;
+    this._drag.canceled = false;
 
     return this.frame;
   }

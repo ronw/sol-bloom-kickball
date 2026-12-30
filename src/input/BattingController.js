@@ -14,9 +14,15 @@ const FIRST_LINE_ANGLE = Math.atan2(BASES.first.y - BASES.home.y, BASES.first.x 
 const CENTER_FIELD_ANGLE = (THIRD_LINE_ANGLE + FIRST_LINE_ANGLE) * 0.5;
 const HALF_SPREAD = (FIRST_LINE_ANGLE - THIRD_LINE_ANGLE) * 0.52;
 
-const MODE_STORAGE_KEY = 'sol_bloom_batting_mode_v1';
+const MODE_STORAGE_KEY = 'sol_bloom_batting_mode_v2';
 
 export const BATTING_MODES = [
+  {
+    id: 'slingshot',
+    label: 'Slingshot Pull',
+    short: 'SLING',
+    desc: 'Pull back to aim & set kick strength (Grounder → Line Drive → Big Boot), release on time to boot! Slide back to hold up.'
+  },
   {
     id: 'pureTiming',
     label: '1-Tap Timing',
@@ -42,6 +48,198 @@ export const KICK_STYLES = [
   { id: 'lineDrive', label: 'LINE DRIVE', loftBias: 0.05, powerBonus: 1.0, windowBonus: 1.14 },
   { id: 'bigBoot', label: 'BIG BOOT', loftBias: 0.85, powerBonus: 1.12, windowBonus: 0.88 }
 ];
+
+function normalizeAngleDiff(a, b) {
+  let diff = a - b;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+/**
+ * Mode 0 (Default): Slingshot Pull-Back & Release Kick!
+ * Pull back (mouse/touch drag or hold Space) to aim and charge strength:
+ *   Short pull  -> Grounder / Poke (huge sweet spot, zips through infield holes)
+ *   Medium pull -> Line Drive (flat screaming gap-splitter)
+ *   Full pull   -> Big Boot (deep drive for fences & basketball hoops)
+ * Release on time as the ball hits Home Plate to kick! Slide back to center (or right-click/Shift) to hold up.
+ */
+export class SlingshotKickStrategy {
+  constructor() {
+    this.modeId = 'slingshot';
+    this.resetForPitch();
+  }
+
+  resetForPitch() {
+    this.aimBias = 0;
+    this.pullRatio = 0; // 0..1
+    this.isPulling = false;
+    this.pullSource = null; // 'drag' | 'key'
+    this.dragStartNorm = null;
+    this.dragCurrNorm = null;
+    this.cancelFlashTimer = 0;
+  }
+
+  _classifyPull(pullRatio) {
+    if (pullRatio < 0.42) {
+      return {
+        kickStyleId: 'grounder',
+        label: 'GROUNDER',
+        loftBias: -0.78,
+        strength: 0.70 + (pullRatio / 0.42) * 0.20,
+        windowBonus: 1.24
+      };
+    }
+    if (pullRatio < 0.75) {
+      const t = (pullRatio - 0.42) / 0.33;
+      return {
+        kickStyleId: 'lineDrive',
+        label: 'LINE DRIVE',
+        loftBias: -0.14 + t * 0.26,
+        strength: 0.90 + t * 0.14,
+        windowBonus: 1.16
+      };
+    }
+    const t = Math.min(1, (pullRatio - 0.75) / 0.25);
+    return {
+      kickStyleId: 'bigBoot',
+      label: 'BIG BOOT',
+      loftBias: 0.42 + t * 0.44,
+      strength: 1.04 + t * 0.12,
+      windowBonus: 0.98
+    };
+  }
+
+  update(dt, inputFrame, pitchInFlight) {
+    if (this.cancelFlashTimer > 0) this.cancelFlashTimer -= dt;
+
+    // Fine keyboard/stick aim nudge always works
+    if (Math.abs(inputFrame.moveX) > 0.08 && this.pullSource !== 'drag') {
+      this.aimBias = Math.max(-1.08, Math.min(1.08, this.aimBias + inputFrame.moveX * 1.95 * dt));
+    }
+
+    const drag = inputFrame.drag;
+
+    // 1. Mouse / Touch Slingshot Drag
+    if (drag && (drag.active || drag.justReleased || drag.canceled)) {
+      if (drag.canceled || inputFrame.justPressedB) {
+        if (this.isPulling) this.cancelFlashTimer = 0.65;
+        this.isPulling = false;
+        this.pullRatio = 0;
+        this.pullSource = null;
+        return { kickTriggered: false, checkedKick: true };
+      }
+
+      const dx = (drag.currNorm.x - drag.startNorm.x) * 1920;
+      const dy = (drag.currNorm.y - drag.startNorm.y) * 1080;
+      const pullDist = Math.hypot(dx, dy);
+      const maxPull = 225;
+      const minPull = 24;
+
+      this.dragStartNorm = drag.startNorm;
+      this.dragCurrNorm = drag.currNorm;
+
+      if (pullDist >= minPull) {
+        // Launch direction is opposite of pull-back vector!
+        const launchAngle = Math.atan2(-dy, -dx);
+        const relAngle = normalizeAngleDiff(launchAngle, CENTER_FIELD_ANGLE);
+        this.aimBias = Math.max(-1.12, Math.min(1.12, relAngle / HALF_SPREAD));
+        this.pullRatio = Math.max(0.12, Math.min(1, (pullDist - minPull) / (maxPull - minPull)));
+        this.isPulling = true;
+        this.pullSource = 'drag';
+      } else {
+        this.pullRatio = 0;
+        this.isPulling = drag.active;
+        this.pullSource = drag.active ? 'drag' : null;
+      }
+
+      if (drag.justReleased) {
+        const releasedPull = this.pullRatio;
+        const releasedAim = this.aimBias;
+        this.isPulling = false;
+        this.pullRatio = 0;
+        this.pullSource = null;
+
+        if (!pitchInFlight) {
+          // Released before pitch left the mound — don't waste a swing!
+          return { kickTriggered: false };
+        }
+        if (releasedPull < 0.12) {
+          this.cancelFlashTimer = 0.65;
+          return { kickTriggered: false, checkedKick: true };
+        }
+
+        const profile = this._classifyPull(releasedPull);
+        return {
+          kickTriggered: true,
+          modeId: this.modeId,
+          aimBias: releasedAim,
+          loftBias: profile.loftBias,
+          strength: profile.strength,
+          windowBonus: profile.windowBonus,
+          kickStyleId: profile.kickStyleId,
+          pullRatio: releasedPull
+        };
+      }
+      return { kickTriggered: false };
+    }
+
+    // 2. Keyboard / Gamepad Hold-to-Pull & Release Fallback (Space / A)
+    if (this.pullSource === 'key' && inputFrame.justPressedB) {
+      this.isPulling = false;
+      this.pullRatio = 0;
+      this.pullSource = null;
+      this.cancelFlashTimer = 0.65;
+      return { kickTriggered: false, checkedKick: true };
+    }
+
+    if (inputFrame.isDownA && (!drag || !drag.active)) {
+      this.isPulling = true;
+      this.pullSource = 'key';
+      this.pullRatio = Math.min(1, this.pullRatio + 1.15 * dt);
+      return { kickTriggered: false };
+    }
+
+    if (this.pullSource === 'key' && inputFrame.justReleasedA) {
+      const releasedPull = Math.max(0.25, this.pullRatio);
+      const releasedAim = this.aimBias;
+      this.isPulling = false;
+      this.pullRatio = 0;
+      this.pullSource = null;
+
+      if (!pitchInFlight) return { kickTriggered: false };
+
+      const profile = this._classifyPull(releasedPull);
+      return {
+        kickTriggered: true,
+        modeId: this.modeId,
+        aimBias: releasedAim,
+        loftBias: profile.loftBias,
+        strength: profile.strength,
+        windowBonus: profile.windowBonus,
+        kickStyleId: profile.kickStyleId,
+        pullRatio: releasedPull
+      };
+    }
+
+    return { kickTriggered: false };
+  }
+
+  getHUDState() {
+    const profile = this._classifyPull(this.isPulling ? this.pullRatio : 0.55);
+    return {
+      modeId: this.modeId,
+      aimAngleRad: CENTER_FIELD_ANGLE + this.aimBias * HALF_SPREAD,
+      aimBias: this.aimBias,
+      loftBias: profile.loftBias,
+      kickStyleLabel: this.isPulling ? `${profile.label} (${Math.round(this.pullRatio * 100)}%)` : 'PULL BACK TO AIM & CHARGE',
+      kickStyleId: profile.kickStyleId,
+      isPulling: this.isPulling,
+      pullRatio: this.pullRatio,
+      checkedCancel: this.cancelFlashTimer > 0
+    };
+  }
+}
 
 /**
  * Mode 1: Pre-Pitch Aim & Kick Style (Grounder / Line Drive / Big Boot) + 1-Tap Pure Timing
@@ -244,7 +442,7 @@ export class RunUpTwoTapStrategy {
 
 export class BattingController {
   constructor() {
-    let saved = 'pureTiming';
+    let saved = 'slingshot';
     try {
       const s = window.localStorage.getItem(MODE_STORAGE_KEY);
       if (BATTING_MODES.some((m) => m.id === s)) saved = s;
@@ -254,11 +452,12 @@ export class BattingController {
 
   setMode(modeId) {
     this.modeId = modeId;
-    if (modeId === 'sweetSpot') this.strategy = new SweetSpotReticleStrategy();
+    if (modeId === 'pureTiming') this.strategy = new PureTimingStrategy();
+    else if (modeId === 'sweetSpot') this.strategy = new SweetSpotReticleStrategy();
     else if (modeId === 'runUp') this.strategy = new RunUpTwoTapStrategy();
     else {
-      this.modeId = 'pureTiming';
-      this.strategy = new PureTimingStrategy();
+      this.modeId = 'slingshot';
+      this.strategy = new SlingshotKickStrategy();
     }
     try {
       window.localStorage.setItem(MODE_STORAGE_KEY, this.modeId);
@@ -309,11 +508,16 @@ export function evaluateKickContact(ball, kickIntent, batter, { rallyBoost = fal
   const distToRef = Math.hypot(ball.x - refX, ball.y - refY);
   const distToPlate = Math.hypot(ball.x - BASES.home.x, ball.y - BASES.home.y);
 
-  // Generous, readable contact window (30px..48px depending on Contact stat & Kick Style)
-  const hitWindow = (28 + contactStat * 1.8) * windowMult * goldPenalty;
-  if (ball.mode !== 'pitch' || distToPlate > hitWindow + 24 || distToRef > hitWindow + 20) {
+  // Generous, schoolyard-friendly contact window + outer glancing grace ring (fewer boring whiffs!)
+  const hitWindow = (36 + contactStat * 2.2) * windowMult * goldPenalty;
+  const maxSolidDist = hitWindow + 22;
+  const maxGraceDist = hitWindow + 54;
+
+  if (ball.mode !== 'pitch' || distToPlate > maxGraceDist + 8 || distToRef > maxGraceDist) {
     return { hit: false, whiff: true };
   }
+
+  const isGlancing = distToRef > maxSolidDist;
 
   // Signed timing offset: positive = EARLY kick, negative = LATE kick
   const dx = BASES.home.x - ball.x;
@@ -321,46 +525,57 @@ export function evaluateKickContact(ball, kickIntent, batter, { rallyBoost = fal
   const signedTiming = (dx * ball.vx + dy * ball.vy) >= 0 ? distToPlate : -distToPlate;
 
   const footedDir = batter?.footedness === 'L' ? -1 : 1;
-  const timingAngleShift = -(signedTiming / Math.max(18, hitWindow)) * 0.42 * footedDir;
+  const timingRatio = signedTiming / Math.max(22, hitWindow);
+  const timingAngleShift = -timingRatio * (isGlancing ? 0.56 : 0.34) * footedDir;
   const angleRad = CENTER_FIELD_ANGLE + (kickIntent.aimBias || 0) * HALF_SPREAD + timingAngleShift;
 
   // Contact quality (1.0 dead-center sweet spot!)
-  const timingQuality = Math.max(0.28, 1 - (distToRef / (hitWindow + 18)) * 0.72);
+  const timingQuality = isGlancing
+    ? 0.38
+    : Math.max(0.46, 1 - (distToRef / (maxSolidDist + 10)) * 0.54);
   const bouncyPenalty = ball.z > 6 ? Math.min(0.42, ball.z / 40) : 0;
-  const meatballBonus = ball.pitchTier === 'yellow' ? 1.12 : ball.pitchTier === 'gold' ? 0.88 : 1.0;
+  const meatballBonus = ball.pitchTier === 'yellow' ? 1.12 : ball.pitchTier === 'gold' ? 0.92 : 1.0;
 
-  const effectiveStrength = Math.min(1.12, kickIntent.strength || 0.92);
-  const maxExit = (365 + powerStat * 34) * meatballBonus * (rallyBoost ? 1.06 : 1.0);
-  let exitSpeed = (120 + effectiveStrength * (maxExit - 120)) * timingQuality * (1 - bouncyPenalty * 0.45);
+  const effectiveStrength = Math.min(1.16, kickIntent.strength || 0.92);
+  const maxExit = (425 + powerStat * 38) * meatballBonus * (rallyBoost ? 1.07 : 1.0);
+  let exitSpeed = (165 + effectiveStrength * (maxExit - 165)) * timingQuality * (1 - bouncyPenalty * 0.40);
 
-  // Launch vertical velocity (loft)
+  // Launch vertical velocity (loft) — tuned so grounders & line drives scream through gaps instead of popping up!
   let loftBias = kickIntent.loftBias || 0;
   if (kickIntent.modeId === 'sweetSpot' && kickIntent.reticleY !== undefined) {
     // Reticle placed lower on screen than ball = kicking UNDER ball -> high fly!
     loftBias = Math.max(-0.85, Math.min(0.95, (kickIntent.reticleY - ball.y) / 24));
   }
 
-  let loftVz = 68 + (loftBias + 0.32) * 172 * effectiveStrength;
-  if (bouncyPenalty > 0.1) {
-    loftVz += 140 * bouncyPenalty;
-    exitSpeed *= 0.76;
-  }
-  if (kickIntent.kickStyleId === 'grounder' || (loftBias < -0.55 && bouncyPenalty === 0)) {
-    loftVz = Math.max(10, loftVz * 0.32);
+  let loftVz = 52 + (loftBias + 0.30) * 118 * effectiveStrength;
+  if (isGlancing) {
+    // Glancing edge contact -> choppy grounder or slicing foul flare instead of dead whiff!
+    exitSpeed *= 0.72;
+    loftVz = Math.random() < 0.55 ? 28 + Math.random() * 35 : 105 + Math.random() * 55;
+  } else if (bouncyPenalty > 0.1) {
+    loftVz += 125 * bouncyPenalty;
+    exitSpeed *= 0.78;
+  } else if (kickIntent.kickStyleId === 'grounder' || loftBias < -0.52) {
+    loftVz = Math.max(8, Math.min(30, loftVz * 0.28));
+    exitSpeed *= 1.14;
+  } else if (kickIntent.kickStyleId === 'lineDrive') {
+    loftVz = Math.max(42, Math.min(96, loftVz * 0.84));
     exitSpeed *= 1.08;
   } else if (kickIntent.kickStyleId === 'bigBoot') {
-    loftVz += 55;
+    loftVz = Math.max(145, Math.min(245, loftVz + 48));
+    exitSpeed *= 1.06;
   }
 
-  const isSweetSpot = timingQuality >= 0.78 && bouncyPenalty < 0.08 && effectiveStrength >= 0.82;
+  const isSweetSpot = !isGlancing && timingQuality >= 0.78 && bouncyPenalty < 0.08 && effectiveStrength >= 0.80;
 
   return {
     hit: true,
     whiff: false,
+    isGlancing,
     angleRad,
     exitSpeed,
     loftVz,
-    sliceSpin: timingAngleShift * 72,
+    sliceSpin: timingAngleShift * 68,
     quality: timingQuality * effectiveStrength,
     isSweetSpot
   };

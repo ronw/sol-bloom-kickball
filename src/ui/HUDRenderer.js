@@ -36,7 +36,7 @@ export function renderWorldTacticalOverlays(ctx, engine) {
   const { state, ball, battingController } = engine;
 
   // 1. Subtle chalk Minimum-Kick Bunt Line ("No cheap bunts" — R = 112px from Home Plate)
-  if (state === 'PRE_PITCH' || state === 'PITCHING' || state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER') {
+  if (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING' || state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER') {
     ctx.save();
     const a3 = Math.atan2(BASES.third.y - BASES.home.y, BASES.third.x - BASES.home.x);
     const a1 = Math.atan2(BASES.first.y - BASES.home.y, BASES.first.x - BASES.home.x);
@@ -49,8 +49,8 @@ export function renderWorldTacticalOverlays(ctx, engine) {
     ctx.restore();
   }
 
-  // 2. Player At-Bat Visuals (All 3 Swappable Modes + Schoolyard Target Glints!)
-  if (engine.isUserTeamBatting() && (state === 'PRE_PITCH' || state === 'PITCHING')) {
+  // 2. Player At-Bat Visuals (All 4 Swappable Modes + Timing Ring + Schoolyard Target Glints!)
+  if (engine.isUserTeamBatting() && (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING')) {
     const hud = battingController.getHUDState();
 
     // Schoolyard Target Glints (Basketball Hoops, Fence Gaps, Carom Risk!)
@@ -88,7 +88,101 @@ export function renderWorldTacticalOverlays(ctx, engine) {
     ctx.save();
     ctx.translate(BASES.home.x, BASES.home.y);
 
-    if (hud.modeId === 'sweetSpot') {
+    // Subtle live timing ring on Home Plate when a pitch is rolling in!
+    if (state === 'PITCHING' && ball.mode === 'pitch') {
+      const distToPlate = Math.hypot(ball.x - BASES.home.x, ball.y - BASES.home.y);
+      const inSweet = distToPlate <= 52;
+      const ringR = Math.max(18, Math.min(72, distToPlate * 0.42));
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.strokeStyle = inSweet ? '#fde047' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = inSweet ? 4.0 : 2.0;
+      ctx.stroke();
+      if (inSweet) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+        ctx.fill();
+      }
+    }
+
+    if (hud.modeId === 'slingshot') {
+      // Mode 0 (Default): Slingshot Pull-Back Band + Color-Coded Aim & Power Arrow!
+      const pull = hud.isPulling ? Math.max(0.12, hud.pullRatio) : 0;
+      const styleColor = hud.kickStyleId === 'bigBoot'
+        ? '#fb923c'
+        : hud.kickStyleId === 'grounder'
+          ? '#4ade80'
+          : '#fde047';
+
+      const rayLen = hud.isPulling ? (88 + pull * 135) : 118;
+      const rx = Math.cos(hud.aimAngleRad) * rayLen;
+      const ry = Math.sin(hud.aimAngleRad) * rayLen;
+
+      // Elastic pull-back band behind Home Plate!
+      if (hud.isPulling && pull > 0.05) {
+        const backLen = 28 + pull * 72;
+        const bx = -Math.cos(hud.aimAngleRad) * backLen;
+        const by = -Math.sin(hud.aimAngleRad) * backLen;
+
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(bx, by);
+        ctx.strokeStyle = styleColor;
+        ctx.lineWidth = 4 + pull * 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Pull handle knob
+        ctx.beginPath();
+        ctx.arc(bx, by, 10 + pull * 3, 0, Math.PI * 2);
+        ctx.fillStyle = styleColor;
+        ctx.fill();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+      }
+
+      // Forward aim trajectory arrow
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(rx, ry);
+      ctx.strokeStyle = hud.isPulling ? styleColor : 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = hud.isPulling ? 4.4 : 2.6;
+      ctx.setLineDash(hud.isPulling ? [10, 5] : [6, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(hud.aimAngleRad);
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-8, -8);
+      ctx.lineTo(-8, 8);
+      ctx.closePath();
+      ctx.fillStyle = hud.isPulling ? styleColor : '#38bdf8';
+      ctx.fill();
+      ctx.restore();
+
+      // Label above arrow
+      ctx.font = '900 14.5px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = hud.isPulling ? styleColor : '#bae6fd';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.8;
+      ctx.textAlign = 'center';
+      ctx.strokeText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
+      ctx.fillText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
+
+      if (hud.checkedCancel) {
+        ctx.font = '900 15px system-ui, sans-serif';
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.6;
+        ctx.strokeText('HELD UP!', 0, 38);
+        ctx.fillText('HELD UP!', 0, 38);
+      }
+    } else if (hud.modeId === 'sweetSpot') {
       // Mode 2: Moving Sneaker Sweet-Spot Reticle over Home Plate!
       const rx = hud.reticleX - BASES.home.x;
       const ry = hud.reticleY - BASES.home.y;
@@ -223,12 +317,74 @@ export function renderWorldTacticalOverlays(ctx, engine) {
 
       ctx.beginPath();
       ctx.arc(tx, ty, 9, 0, Math.PI * 2);
-      const inZone = Math.abs(pState.aimOffset) <= 18.5 && PITCH_TYPES[pState.typeIndex].id !== 'bouncy';
+      const inZone = Math.abs(pState.aimOffset) <= 18.5 && PITCH_TYPES[pState.typeIndex].id !== 'bouncy' && !pState.slingshotOverPulled;
       ctx.fillStyle = inZone ? 'rgba(34, 197, 94, 0.5)' : 'rgba(251, 146, 60, 0.5)';
       ctx.fill();
       ctx.lineWidth = 2.4;
       ctx.strokeStyle = inZone ? '#4ade80' : '#fb923c';
       ctx.stroke();
+
+      // Slingshot Pull-Back Band & Speed/Tension Guide from Pitcher's Mound!
+      if (state === 'PLAYER_PITCH_AIM' && pState.slingshotActive && pState.slingshotPull > 0.05) {
+        const pull = pState.slingshotPull;
+        const pColor = pState.slingshotOverPulled
+          ? '#ef4444'
+          : pull >= 0.72
+            ? '#fb923c'
+            : pull >= 0.36
+              ? '#fde047'
+              : '#38bdf8';
+
+        // Dashed guide line from mound to plate target
+        ctx.beginPath();
+        ctx.moveTo(MOUND.x, MOUND.y);
+        ctx.lineTo(tx, ty);
+        ctx.strokeStyle = pColor;
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Elastic pull-back band behind the mound
+        const aimDx = tx - MOUND.x;
+        const aimDy = ty - MOUND.y;
+        const aimDist = Math.max(1, Math.hypot(aimDx, aimDy));
+        const backLen = 28 + pull * 78;
+        const bx = MOUND.x - (aimDx / aimDist) * backLen;
+        const by = MOUND.y - (aimDy / aimDist) * backLen;
+
+        ctx.beginPath();
+        ctx.moveTo(MOUND.x, MOUND.y);
+        ctx.lineTo(bx, by);
+        ctx.strokeStyle = pColor;
+        ctx.lineWidth = 4 + pull * 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(bx, by, 10 + pull * 3, 0, Math.PI * 2);
+        ctx.fillStyle = pColor;
+        ctx.fill();
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#0f172a';
+        ctx.stroke();
+
+        ctx.font = '900 14.5px system-ui, sans-serif';
+        ctx.fillStyle = pColor;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.8;
+        ctx.textAlign = 'center';
+        ctx.strokeText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
+        ctx.fillText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
+      } else if (state === 'PLAYER_PITCH_AIM') {
+        ctx.font = '800 13.5px system-ui, sans-serif';
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.4;
+        ctx.textAlign = 'center';
+        ctx.strokeText('PULL BACK & RELEASE TO PITCH!', MOUND.x, MOUND.y - 104);
+        ctx.fillText('PULL BACK & RELEASE TO PITCH!', MOUND.x, MOUND.y - 104);
+      }
     }
 
     // 4-Zone Precision Meter (Red | Yellow | Green | Gold Bullseye!) — cleanly above Pitcher name pill!
@@ -588,8 +744,22 @@ function renderLiveControlsCard(ctx, engine) {
     ];
   } else if (engine.isUserTeamBatting()) {
     const mode = engine.battingController.modeId;
-    if (state === 'PRE_PITCH' || state === 'PITCHING') {
-      if (mode === 'sweetSpot') {
+    if (state === 'BATTER_READY') {
+      heading = '✋ STEP UP TO HOME PLATE';
+      rows = [
+        ['READY / SPACE', 'Signal Pitcher to Roll the Ball!'],
+        ['Check Field', 'Spot open gaps, hoops & outfielders first'],
+        ['Slingshot', 'Once pitched, pull back & release on time!']
+      ];
+    } else if (state === 'PRE_PITCH' || state === 'PITCHING') {
+      if (mode === 'slingshot') {
+        heading = '🔴 AT BAT (SLINGSHOT PULL MODE)';
+        rows = [
+          ['Drag Back', 'Aim + Strength (Grounder → Line → Big Boot)'],
+          ['Release', 'Kick when ball hits the gold Home Plate ring!'],
+          ['Slide Back / Right-Click', 'Hold up on Bouncies & Wide Pitches!']
+        ];
+      } else if (mode === 'sweetSpot') {
         heading = '🔴 AT BAT (FOOT RETICLE MODE)';
         rows = [
           ['WASD / Arrows', 'Move Sneaker Sweet-Spot Circle'],
@@ -621,11 +791,11 @@ function renderLiveControlsCard(ctx, engine) {
     }
   } else {
     if (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER') {
-      heading = '⚾ PITCHING + CAPTAIN SHIFT';
+      heading = '⚾ SLINGSHOT PITCHING + SHIFT';
       rows = [
-        ['1–4 (or R)', 'Pick Pitch (Fast / Slow / Curve / Bouncy)'],
-        ['A / D or ← / →', 'Aim Target  •  [Q / E] Shift Defense'],
-        ['SPACE / Click', 'Lock 4-Zone Bar (Gold = Perfect Roll!)']
+        ['Drag Back & Release', 'Aim + Speed (Short=Slow, Deep=Fast, Red=Bouncy!)'],
+        ['1–4 (or Click Card)', 'Style: Fast / Slow / Curve / Bouncy Bait'],
+        ['[Q / E] Shift', 'Shift Defense • [SPACE] Classic Meter']
       ];
     } else if (state === 'PITCHING') {
       heading = '⚾ LIVE SPIN AFTERTOUCH!';

@@ -84,7 +84,7 @@ export class BallPhysics {
    * Launch a pitch from the Pitcher's Mound toward Home Plate.
    * Tuned for readable, rhythmic pitch flight (~0.85s fast, ~1.05s curve, ~1.35s slow).
    */
-  launchPitch({ type = 'fast', aimOffset = 0, smoothQuality = 1.0, pitchTier = null, pitcherSkill = 7 }) {
+  launchPitch({ type = 'fast', aimOffset = 0, smoothQuality = 1.0, pitchTier = null, pitcherSkill = 7, speedOverride = null, spinOverride = null }) {
     this.reset();
     this.mode = 'pitch';
     this.pitchType = type;
@@ -107,12 +107,14 @@ export class BallPhysics {
     const targetX = BASES.home.x + px * (aimOffset + wideErr);
     const targetY = BASES.home.y + py * (aimOffset + wideErr);
 
-    const goldBonus = this.pitchTier === 'gold' ? 1.07 : this.pitchTier === 'yellow' ? 0.95 : 1.0;
+    const goldBonus = this.pitchTier === 'gold' ? 1.06 : this.pitchTier === 'yellow' ? 0.95 : 1.0;
     let speed = 212;
-    if (type === 'fast') speed = (232 + pitcherSkill * 3.8) * goldBonus; // ~260 px/s -> ~0.85s
-    else if (type === 'slow') speed = 162;                               // ~1.37s
-    else if (type === 'curve') speed = 208 * goldBonus;                  // ~1.05s
-    else if (type === 'bouncy') speed = 206;
+    if (typeof speedOverride === 'number') {
+      speed = speedOverride * goldBonus;
+    } else if (type === 'fast') speed = (224 + pitcherSkill * 3.5) * goldBonus; // ~250 px/s -> ~0.89s
+    else if (type === 'slow') speed = 158;                                      // ~1.41s
+    else if (type === 'curve') speed = 202 * goldBonus;                         // ~1.10s
+    else if (type === 'bouncy') speed = 200;
 
     const tdx = targetX - this.x;
     const tdy = targetY - this.y;
@@ -121,10 +123,14 @@ export class BallPhysics {
     this.vx = (tdx / tDist) * speed;
     this.vy = (tdy / tDist) * speed;
 
-    const curveMult = this.pitchTier === 'gold' ? 1.3 : 1.0;
-    this.spinCurve = type === 'curve'
-      ? (aimOffset >= 0 ? -1 : 1) * (62 + pitcherSkill * 4.8) * curveMult
-      : 0;
+    const curveMult = this.pitchTier === 'gold' ? 1.28 : 1.0;
+    if (typeof spinOverride === 'number') {
+      this.spinCurve = spinOverride * curveMult;
+    } else {
+      this.spinCurve = type === 'curve'
+        ? (aimOffset >= 0 ? -1 : 1) * (62 + pitcherSkill * 4.8) * curveMult
+        : 0;
+    }
 
     this.trailColor = type === 'curve' || this.pitchTier === 'gold' ? '#38bdf8' : null;
 
@@ -207,7 +213,7 @@ export class BallPhysics {
     const dx = targetPos.x - this.x;
     const dy = targetPos.y - this.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
-    const speed = 470 + armStat * 28;
+    const speed = 375 + armStat * 20;
     const flightTime = dist / speed;
 
     this.vx = (dx / dist) * speed;
@@ -229,7 +235,7 @@ export class BallPhysics {
     this.y = fromEntity.y;
     this.z = 19;
 
-    const speed = 510 + armStat * 30;
+    const speed = 435 + armStat * 22;
     const approxDist = Math.max(1, Math.hypot(runner.x - this.x, runner.y - this.y));
     const leadT = Math.min(0.45, approxDist / speed);
     // Lead moving runner slightly based on arm accuracy, with small scatter if low arm stat
