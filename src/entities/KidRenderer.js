@@ -13,6 +13,14 @@
 const INK = '#1d2228';
 
 /**
+ * Maps kid age (6–11) to relative height/build scale (0.80 for a 6yo up to 1.15 for an 11yo).
+ */
+export function getKidAgeScale(age = 9) {
+  const clamped = Math.max(6, Math.min(11, Number(age) || 9));
+  return 0.80 + (clamped - 6) * 0.07;
+}
+
+/**
  * Draw a cel-shaded character (Kid, Coach, Parent, or Toddler).
  *
  * @param {CanvasRenderingContext2D} ctx
@@ -37,9 +45,9 @@ export function drawCharacter(ctx, {
 }) {
   ctx.save();
 
-  let roleScale = scale;
-  if (kind === 'coach' || kind === 'parent') roleScale = 1.24 * scale;
-  else if (kind === 'toddler') roleScale = 0.62 * scale;
+  let roleScale = 1.28 * scale;
+  if (kind === 'coach' || kind === 'parent') roleScale = 1.56 * scale;
+  else if (kind === 'toddler') roleScale = 0.76 * scale;
 
   // Ground team indicator ring & active selection halo
   if (teamColor) {
@@ -75,6 +83,7 @@ export function drawCharacter(ctx, {
 
   // Translate to character feet + jump/dive elevation z
   ctx.translate(x, y - z);
+  ctx.save();
   ctx.scale(roleScale, roleScale);
 
   const dir = facing >= 0 ? 1 : -1;
@@ -391,23 +400,24 @@ export function drawCharacter(ctx, {
   }
 
   ctx.restore(); // End dir flip & bob
+  ctx.restore(); // End roleScale so name pill renders at crisp uniform font size
 
   // Optional player name pill above active character
   if (label) {
     ctx.save();
-    ctx.font = '800 14.5px system-ui, -apple-system, sans-serif';
-    const w = ctx.measureText(label).width + 16;
-    ctx.translate(0, -55);
-    roundRect(ctx, -w / 2, -12, w, 21, 8);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.font = '800 15px system-ui, -apple-system, sans-serif';
+    const w = ctx.measureText(label).width + 18;
+    ctx.translate(0, -(46 * roleScale + 12));
+    roundRect(ctx, -w / 2, -12, w, 23, 8);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
     ctx.fill();
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
     ctx.stroke();
     ctx.fillStyle = '#f8fafc';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, -1.5);
+    ctx.fillText(label, 0, -0.5);
     ctx.restore();
   }
 
@@ -678,7 +688,7 @@ function drawKidsBike(ctx, dir, t) {
  */
 export function drawKickball(ctx, ball, shadowStretch = 1.0, shadowAngle = 0.45) {
   if (!ball.visible) return;
-  const { x, y, z, radius = 6.8, isCaromCatchable = false } = ball;
+  const { x, y, z, radius = 7.8, isCaromCatchable = false } = ball;
 
   // Landing / ground shadow (essential visual cue for judging fly balls & bouncies!)
   ctx.save();

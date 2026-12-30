@@ -100,7 +100,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'maya',
     name: 'Maya',
     nickname: 'Rocket',
-    age: 10,
+    age: 11,
     footedness: 'R',
     hasToddlerSibling: true,
     appearance: {
@@ -153,7 +153,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'zoe',
     name: 'Zoe',
     nickname: 'Wheels',
-    age: 9,
+    age: 8,
     footedness: 'L',
     hasToddlerSibling: false,
     appearance: {
@@ -179,7 +179,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'mateo',
     name: 'Mateo',
     nickname: 'El Cañón',
-    age: 10,
+    age: 11,
     footedness: 'R',
     hasToddlerSibling: true,
     appearance: {
@@ -284,7 +284,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'eli',
     name: 'Eli',
     nickname: 'Professor',
-    age: 8,
+    age: 7,
     footedness: 'R',
     hasToddlerSibling: false,
     appearance: {
@@ -337,7 +337,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'sam',
     name: 'Sam',
     nickname: 'Beanie',
-    age: 8,
+    age: 7,
     footedness: 'L',
     hasToddlerSibling: true,
     appearance: {
@@ -416,7 +416,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'ruby',
     name: 'Ruby',
     nickname: 'Spark',
-    age: 8,
+    age: 6,
     footedness: 'R',
     hasToddlerSibling: false,
     appearance: {
@@ -495,7 +495,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'lena',
     name: 'Lena',
     nickname: 'Breeze',
-    age: 8,
+    age: 6,
     footedness: 'R',
     hasToddlerSibling: false,
     appearance: {
@@ -521,7 +521,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'devon',
     name: 'Devon',
     nickname: 'Thunder',
-    age: 10,
+    age: 11,
     footedness: 'L',
     hasToddlerSibling: false,
     appearance: {
@@ -574,7 +574,7 @@ export const DEFAULT_KIDS_ROSTER = [
     id: 'owen',
     name: 'Owen',
     nickname: 'Scoot',
-    age: 8,
+    age: 7,
     footedness: 'R',
     hasToddlerSibling: false,
     appearance: {

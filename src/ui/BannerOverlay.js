@@ -76,7 +76,7 @@ export class BannerOverlay {
     const boxW = Math.max(140, textW + 32);
     const boxH = 38;
     const bx = Math.min(LOGICAL_WIDTH - boxW * 0.5 - 16, Math.max(boxW * 0.5 + 16, coachX - 24));
-    const by = coachY - 82;
+    const by = coachY - 108;
 
     ctx.translate(bx, by);
     ctx.beginPath();

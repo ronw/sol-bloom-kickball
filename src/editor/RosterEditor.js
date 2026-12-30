@@ -3,7 +3,7 @@
  */
 
 import { loadActiveRoster, saveCustomRoster, resetCustomRoster, COACH_CONFIG, DEFAULT_KIDS_ROSTER } from '../../roster.js';
-import { drawCharacter } from '../entities/KidRenderer.js';
+import { drawCharacter, getKidAgeScale } from '../entities/KidRenderer.js';
 import { SoundSystem } from '../audio/SoundSystem.js';
 
 const editorSound = new SoundSystem();
@@ -117,9 +117,9 @@ function renderInspector() {
         <input type="text" data-prop="nickname" value="${escapeAttr(data.nickname || '')}" />
       </div>
       <div class="field">
-        <label>Age (8–10 scales height)</label>
+        <label>Age (6–11 scales height)</label>
         <select data-prop="age">
-          ${[8, 9, 10].map((n) => `<option value="${n}" ${Number(data.age) === n ? 'selected' : ''}>${n} years old</option>`).join('')}
+          ${[6, 7, 8, 9, 10, 11].map((n) => `<option value="${n}" ${Number(data.age) === n ? 'selected' : ''}>${n} years old</option>`).join('')}
         </select>
       </div>
       <div class="field">
@@ -399,12 +399,12 @@ function previewLoop(now) {
   pCtx.stroke();
 
   const { isCoach, data } = getSelectedSubject();
-  const ageScale = isCoach ? 1.0 : (0.88 + ((data.age || 9) - 8) * 0.08);
+  const ageScale = isCoach ? 1.0 : getKidAgeScale(data.age);
 
   drawCharacter(pCtx, {
     x: 160,
-    y: 222,
-    scale: 2.85 * ageScale,
+    y: 234,
+    scale: 2.22 * ageScale,
     kind: isCoach ? 'coach' : 'kid',
     appearance: data.appearance,
     facing: 1,

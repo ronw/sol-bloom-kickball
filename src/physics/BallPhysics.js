@@ -31,7 +31,7 @@ export class BallPhysics {
     this.vx = 0;
     this.vy = 0;
     this.vz = 0;
-    this.radius = 6.8;
+    this.radius = 7.8;
     this.visible = true;
     this.mode = 'held'; // 'held' | 'pitch' | 'inPlay' | 'throw' | 'peg' | 'dead'
     this.holder = null;
@@ -199,8 +199,8 @@ export class BallPhysics {
 
     this.vx = (dx / dist) * speed;
     this.vy = (dy / dist) * speed;
-    // Aim for waist/chest height (~15px); occasional wild high throw if low arm stat & long distance!
-    const targetZ = (armStat <= 5 && dist > 260 && Math.random() < 0.2) ? 34 : 15;
+    // Aim for waist/chest height (~18px); occasional wild high throw if low arm stat & long distance!
+    const targetZ = (armStat <= 5 && dist > 260 && Math.random() < 0.2) ? 40 : 18;
     this.vz = (targetZ - this.z + 0.5 * GRAVITY * flightTime * flightTime) / Math.max(0.08, flightTime);
   }
 
@@ -345,13 +345,16 @@ export class BallPhysics {
       return events;
     }
 
-    // 2. PEG COLLISION CHECK AGAINST OFF-BASE RUNNERS
+    // 2. PEG COLLISION CHECK AGAINST OFF-BASE RUNNERS (scaled to kid age 6–11 height!)
     if (this.mode === 'peg') {
       for (const runner of activeRunners) {
         if (runner.isOnBase || runner.isOut || runner.scored) continue;
+        const rAge = Math.max(6, Math.min(11, Number(runner.kid?.age) || 9));
+        const shoulderZ = 27 + (rAge - 6) * 2.0; // 27px (6yo) .. 37px (11yo)
+        const maxHeadZ = shoulderZ + 17;
         const d = Math.hypot(this.x - runner.x, this.y - runner.y);
-        if (d <= 15 && this.z <= 44) {
-          const headShot = this.z > 28.5;
+        if (d <= 18 && this.z <= maxHeadZ) {
+          const headShot = this.z > shoulderZ;
           // Bounce ball off runner into live play!
           this.vx = -this.vx * 0.35 + (Math.random() - 0.5) * 70;
           this.vy = -this.vy * 0.35 + (Math.random() - 0.5) * 70;

@@ -21,7 +21,7 @@ import {
 } from '../world/PlaygroundMap.js';
 import { BallPhysics } from '../physics/BallPhysics.js';
 import { BattingController, evaluateKickContact } from '../input/BattingController.js';
-import { drawCharacter, drawKickball } from '../entities/KidRenderer.js';
+import { drawCharacter, drawKickball, getKidAgeScale } from '../entities/KidRenderer.js';
 import { BackgroundLife } from '../entities/BackgroundLife.js';
 import { LightingSystem, TIME_PHASES } from '../ui/LightingSystem.js';
 import { BannerOverlay } from '../ui/BannerOverlay.js';
@@ -1217,9 +1217,9 @@ export class GameEngine {
     if (this.ball.mode === 'throw' && this.ball.throwerId === fielder.id) return;
     if (this.ball.mode === 'peg' && this.ball.throwerId === fielder.id) return;
 
-    const reach = fielder.diveTimer > 0 ? 29 : 21;
+    const reach = fielder.diveTimer > 0 ? 33 : 24;
     const dist = Math.hypot(fielder.x - this.ball.x, fielder.y - this.ball.y);
-    if (dist > reach || this.ball.z > 35) return;
+    if (dist > reach || this.ball.z > 42) return;
 
     // 1. Receiving a teammate's throw!
     if (this.ball.mode === 'throw') {
@@ -1980,7 +1980,7 @@ export class GameEngine {
       const teamColor = this.teams[f.teamIndex].color;
       const isSelected = !this.isUserTeamBatting() && f === this.selectedFielder && !this.isPausedWaterBreak;
       const holding = this.ball.mode === 'held' && this.ball.holder === f && !this.isPausedWaterBreak;
-      const ageScale = 0.88 + ((f.kid.age || 9) - 8) * 0.08;
+      const ageScale = getKidAgeScale(f.kid.age);
 
       renderList.push({
         y: f.y,
@@ -2007,7 +2007,7 @@ export class GameEngine {
     for (const r of this.runners) {
       if (r.isOut || r.scored) continue;
       const teamColor = this.teams[r.teamIndex].color;
-      const ageScale = 0.88 + ((r.kid.age || 9) - 8) * 0.08;
+      const ageScale = getKidAgeScale(r.kid.age);
       renderList.push({
         y: r.y,
         draw: (c) => drawCharacter(c, {
@@ -2031,7 +2031,7 @@ export class GameEngine {
     // Batter at Home Plate
     if (this.batterEntity) {
       const b = this.batterEntity;
-      const ageScale = 0.88 + ((b.kid.age || 9) - 8) * 0.08;
+      const ageScale = getKidAgeScale(b.kid.age);
       renderList.push({
         y: b.y,
         draw: (c) => drawCharacter(c, {
@@ -2059,6 +2059,7 @@ export class GameEngine {
         draw: (c) => drawCharacter(c, {
           x: gt.x,
           y: gt.y,
+          scale: getKidAgeScale(gt.kid.age),
           kind: 'kid',
           appearance: gt.kid.appearance,
           facing: gt.facing,
