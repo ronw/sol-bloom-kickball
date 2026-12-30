@@ -1,15 +1,17 @@
 /**
- * Sol Bloom Kickball — Browser Bootstrap & UI Wiring
+ * Sol Bloom Kickball — Browser Bootstrap, Mode Selectors & Team Captain UI Wiring
  */
 
 import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from './world/PlaygroundMap.js';
 import { InputManager } from './input/InputManager.js';
+import { BATTING_MODES } from './input/BattingController.js';
 import { SoundSystem } from './audio/SoundSystem.js';
 import { GameEngine } from './game/GameEngine.js';
 
 const canvas = document.getElementById('game-canvas');
 const modalTitle = document.getElementById('modal-title');
 const modalOddsEvens = document.getElementById('modal-odds-evens');
+const modalPitcherSwap = document.getElementById('modal-pitcher-swap');
 const modalControls = document.getElementById('modal-controls');
 const modalGameOver = document.getElementById('modal-gameover');
 
@@ -21,9 +23,17 @@ const btnPickOdds = document.getElementById('btn-pick-odds');
 const btnPickEvens = document.getElementById('btn-pick-evens');
 const btnPlayAgain = document.getElementById('btn-play-again');
 
+const btnSwapPitcher = document.getElementById('btn-swap-pitcher');
+const btnClosePitcher = document.getElementById('btn-close-pitcher');
+const pitcherListEl = document.getElementById('pitcher-list');
+const btnCycleKickMode = document.getElementById('btn-cycle-kickmode');
 const btnWaterBreak = document.getElementById('btn-water-break');
 const btnToggleTouch = document.getElementById('btn-toggle-touch');
 const btnMute = document.getElementById('btn-mute');
+
+const inningsSelector = document.getElementById('innings-selector');
+const battingModeSelector = document.getElementById('batting-mode-selector');
+const battingModeDesc = document.getElementById('batting-mode-desc');
 
 const touchHud = document.getElementById('touch-hud');
 const touchStickZone = document.getElementById('touch-stick-zone');
@@ -43,6 +53,7 @@ const sound = new SoundSystem();
 const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let controlsModalOpen = false;
+let pitcherModalOpen = false;
 
 input.onFirstInteraction(() => {
   sound.unlock();
@@ -71,8 +82,42 @@ window.__solBloomGame = engine;
 
 function toggleControlsModal(forceState) {
   controlsModalOpen = typeof forceState === 'boolean' ? forceState : !controlsModalOpen;
-  modalControls.hidden = !controlsModalOpen;
+  if (controlsModalOpen) pitcherModalOpen = false;
   syncUI();
+}
+
+function togglePitcherModal(forceState) {
+  pitcherModalOpen = typeof forceState === 'boolean' ? forceState : !pitcherModalOpen;
+  if (pitcherModalOpen) {
+    controlsModalOpen = false;
+    renderPitcherSwapList();
+  }
+  syncUI();
+}
+
+function renderPitcherSwapList() {
+  const userTeam = engine.teams[engine.userTeamIndex];
+  if (!userTeam || !pitcherListEl) return;
+  pitcherListEl.innerHTML = '';
+
+  const sorted = [...userTeam.roster].sort((a, b) => (b.stats?.pitching || 5) - (a.stats?.pitching || 5));
+  for (const kid of sorted) {
+    const stam = Math.round(userTeam.staminaMap[kid.id] ?? 100);
+    const isCurrent = userTeam.pitcherId === kid.id;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'pitcher-card' + (isCurrent ? ' active' : '');
+    card.innerHTML = `
+      <strong>${kid.name} "${kid.nickname}" ${isCurrent ? '(ON MOUND)' : ''}</strong>
+      <span>Pitching: ${kid.stats.pitching}/10 • Age ${kid.age}</span>
+      <span>Stamina: ${stam}%</span>
+    `;
+    card.addEventListener('click', () => {
+      engine.swapUserPitcher(kid.id);
+      togglePitcherModal(false);
+    });
+    pitcherListEl.appendChild(card);
+  }
 }
 
 function toggleSoundMute() {
@@ -80,20 +125,41 @@ function toggleSoundMute() {
   btnMute.textContent = muted ? '🔇 Muted [M]' : '🔊 Sound [M]';
 }
 
+function syncSetupPills() {
+  const curInn = engine.regulationInnings;
+  inningsSelector?.querySelectorAll('[data-innings]').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.getAttribute('data-innings')) === curInn);
+  });
+  const meta = engine.battingController.getModeMeta();
+  battingModeSelector?.querySelectorAll('[data-batmode]').forEach((btn) => {
+    btn.classList.toggle('active', btn.getAttribute('data-batmode') === meta.id);
+  });
+  if (battingModeDesc) battingModeDesc.textContent = meta.desc;
+  if (btnCycleKickMode) btnCycleKickMode.textContent = `👟 Kick: ${meta.label}`;
+}
+
 function syncUI() {
   const st = engine.state;
-  modalTitle.hidden = st !== 'TITLE' || controlsModalOpen;
-  modalOddsEvens.hidden = st !== 'ODDS_EVENS' || controlsModalOpen;
-  modalGameOver.hidden = st !== 'GAME_OVER' || controlsModalOpen;
+  const anyOverlay = controlsModalOpen || pitcherModalOpen;
+
+  modalTitle.hidden = st !== 'TITLE' || anyOverlay;
+  modalOddsEvens.hidden = st !== 'ODDS_EVENS' || anyOverlay;
+  modalGameOver.hidden = st !== 'GAME_OVER' || anyOverlay;
   modalControls.hidden = !controlsModalOpen;
+  modalPitcherSwap.hidden = !pitcherModalOpen;
 
   const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(st);
   btnWaterBreak.hidden = !inActiveMatch;
   btnWaterBreak.textContent = engine.isPausedWaterBreak ? '▶️ Resume [P]' : '💧 Water Break [P]';
   btnWaterBreak.classList.toggle('active-break', engine.isPausedWaterBreak);
 
-  // Touch HUD visibility & context-aware labels
-  touchHud.hidden = !(inActiveMatch && input.showTouchControls && !engine.isPausedWaterBreak && !controlsModalOpen);
+  const canSwapPitcher = inActiveMatch && !engine.isUserTeamBatting() && ['PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'].includes(st) && !engine.isPausedWaterBreak;
+  btnSwapPitcher.hidden = !canSwapPitcher;
+
+  syncSetupPills();
+
+  // Touch HUD visibility & Team Captain context-aware labels
+  touchHud.hidden = !(inActiveMatch && input.showTouchControls && !engine.isPausedWaterBreak && !anyOverlay);
 
   if (!touchHud.hidden) {
     const userBatting = engine.isUserTeamBatting();
@@ -101,12 +167,13 @@ function syncUI() {
       touchBtnPitch.hidden = true;
       if (st === 'BALL_IN_PLAY') {
         touchRunnerPills.hidden = false;
-        touchLabelA.textContent = 'AUTO';
-        touchLabelB.textContent = 'STAY';
+        touchLabelA.textContent = 'SEND \'EM';
+        touchLabelB.textContent = 'BACK';
       } else {
         touchRunnerPills.hidden = true;
-        touchLabelA.textContent = 'KICK';
-        touchLabelB.textContent = 'HOLD UP';
+        const mode = engine.battingController.modeId;
+        touchLabelA.textContent = mode === 'runUp' ? 'RUN/KICK' : 'KICK!';
+        touchLabelB.textContent = mode === 'runUp' ? 'HOLD UP' : 'STYLE';
       }
     } else {
       touchRunnerPills.hidden = true;
@@ -114,11 +181,14 @@ function syncUI() {
         touchBtnPitch.hidden = false;
         touchLabelA.textContent = 'PITCH';
         touchLabelB.textContent = 'TYPE';
+      } else if (st === 'PITCHING') {
+        touchBtnPitch.hidden = true;
+        touchLabelA.textContent = 'SPIN';
+        touchLabelB.textContent = '—';
       } else {
         touchBtnPitch.hidden = true;
-        const holding = engine.ball.mode === 'held' && engine.ball.holder?.teamIndex === engine.userTeamIndex;
-        touchLabelA.textContent = holding ? 'THROW' : 'CHASE';
-        touchLabelB.textContent = holding ? 'PEG!' : 'DIVE';
+        touchLabelA.textContent = engine.pegWindowActive ? 'PEG \'EM!' : 'AUTO';
+        touchLabelB.textContent = 'PEG!';
       }
     }
   }
@@ -135,6 +205,32 @@ function syncUI() {
   }
 }
 
+inningsSelector?.querySelectorAll('[data-innings]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    engine.setRegulationInnings(Number(btn.getAttribute('data-innings')));
+    syncUI();
+  });
+});
+
+battingModeSelector?.querySelectorAll('[data-batmode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    engine.battingController.setMode(btn.getAttribute('data-batmode'));
+    syncUI();
+  });
+});
+
+btnCycleKickMode.addEventListener('click', () => {
+  const next = engine.battingController.cycleMode();
+  engine._spawnFloatingCallout(960, 260, `KICK MODE: ${next.label.toUpperCase()}`, '#38bdf8');
+  syncUI();
+});
+
+btnSwapPitcher.addEventListener('click', () => togglePitcherModal(true));
+btnClosePitcher.addEventListener('click', () => togglePitcherModal(false));
+modalPitcherSwap.addEventListener('click', (e) => {
+  if (e.target === modalPitcherSwap) togglePitcherModal(false);
+});
+
 btnStartGame.addEventListener('click', () => {
   sound.unlock();
   sound.playWhistle('short');
@@ -144,7 +240,6 @@ btnStartGame.addEventListener('click', () => {
 btnTitleControls.addEventListener('click', () => toggleControlsModal(true));
 btnControlsHelp.addEventListener('click', () => toggleControlsModal());
 btnCloseControls.addEventListener('click', () => toggleControlsModal(false));
-
 modalControls.addEventListener('click', (e) => {
   if (e.target === modalControls) toggleControlsModal(false);
 });
@@ -167,6 +262,7 @@ btnPlayAgain.addEventListener('click', () => {
 btnWaterBreak.addEventListener('click', () => {
   sound.unlock();
   if (controlsModalOpen) toggleControlsModal(false);
+  if (pitcherModalOpen) togglePitcherModal(false);
   engine.togglePauseWaterBreak();
 });
 
@@ -177,7 +273,7 @@ btnToggleTouch.addEventListener('click', () => {
 
 btnMute.addEventListener('click', () => toggleSoundMute());
 
-// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Controls Guide
+// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
     return;
@@ -188,14 +284,16 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyM') {
     e.preventDefault();
     toggleSoundMute();
-  } else if (e.code === 'Escape' && controlsModalOpen) {
+  } else if (e.code === 'Escape' && (controlsModalOpen || pitcherModalOpen)) {
     e.preventDefault();
     e.stopImmediatePropagation();
-    toggleControlsModal(false);
+    controlsModalOpen = false;
+    pitcherModalOpen = false;
+    syncUI();
   }
 }, true);
 
-// Gamepad / Keyboard navigation support for modals (great for handheld consoles!)
+// Gamepad / Keyboard navigation support for modals
 let modalGamepadCooldown = 0;
 function checkModalGamepadShortcuts(dt) {
   if (modalGamepadCooldown > 0) {
@@ -203,10 +301,12 @@ function checkModalGamepadShortcuts(dt) {
     return;
   }
   const f = input.frame;
-  if (controlsModalOpen) {
-    if (f.justPressedA || f.justPressedB) {
+  if (controlsModalOpen || pitcherModalOpen) {
+    if (f.justPressedB) {
       modalGamepadCooldown = 0.35;
-      toggleControlsModal(false);
+      controlsModalOpen = false;
+      pitcherModalOpen = false;
+      syncUI();
     }
     return;
   }
@@ -227,13 +327,12 @@ function checkModalGamepadShortcuts(dt) {
   }
 }
 
-// Fixed-timestep 60 FPS game loop
 let lastTime = performance.now();
 function loop(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
-  if (!controlsModalOpen) {
+  if (!controlsModalOpen && !pitcherModalOpen) {
     engine.update(rawDt);
   } else {
     input.poll();
@@ -248,8 +347,7 @@ function loop(now) {
 let lastTouchHash = '';
 function syncTouchContextIfChanged() {
   if (touchHud.hidden) return;
-  const holding = engine.ball.mode === 'held' && engine.ball.holder?.teamIndex === engine.userTeamIndex;
-  const h = `${engine.state}|${engine.isUserTeamBatting()}|${holding}|${engine.isPausedWaterBreak}`;
+  const h = `${engine.state}|${engine.isUserTeamBatting()}|${engine.pegWindowActive}|${engine.isPausedWaterBreak}|${engine.battingController.modeId}`;
   if (h !== lastTouchHash) {
     lastTouchHash = h;
     syncUI();
@@ -263,28 +361,25 @@ const params = new URLSearchParams(window.location.search);
 const sceneParam = params.get('scene');
 if (sceneParam) {
   if (params.get('touch') === '1') input.showTouchControls = true;
+  if (params.get('batmode')) engine.battingController.setMode(params.get('batmode'));
   if (sceneParam === 'controls') {
     toggleControlsModal(true);
   } else if (sceneParam === 'atbat') {
     engine.homeTeamIndex = engine.cpuTeamIndex;
     engine.awayTeamIndex = engine.userTeamIndex;
     engine._startHalfInning(true);
-    engine.camera.zoom = 1.44;
+    engine.camera.zoom = engine.battingController.modeId === 'sweetSpot' ? 1.62 : 1.48;
     engine.camera.cx = 1565;
     engine.camera.cy = 706;
-    engine.battingController.strategy.isCharging = true;
-    engine.battingController.strategy.charge = 0.84;
-    engine.battingController.strategy.aimBias = -0.35;
-    engine.battingController.strategy.loftBias = 0.45;
   } else if (sceneParam === 'pitching') {
     engine.homeTeamIndex = engine.userTeamIndex;
     engine.awayTeamIndex = engine.cpuTeamIndex;
     engine._startHalfInning(true);
-    engine.camera.zoom = 1.44;
+    engine.camera.zoom = 1.48;
     engine.camera.cx = 1565;
     engine.camera.cy = 706;
     engine.state = 'PLAYER_PITCH_METER';
-    engine.pitchUI.meterPos = 0.48;
+    engine.pitchUI.meterPos = 0.49;
   } else if (sceneParam === 'inplay') {
     engine.homeTeamIndex = engine.userTeamIndex;
     engine.awayTeamIndex = engine.cpuTeamIndex;
@@ -297,22 +392,6 @@ if (sceneParam) {
     engine.ball.vz = 40;
     engine.ball.mode = 'inPlay';
     engine._beginBallInPlay();
-  } else if (sceneParam === 'waterbreak') {
-    engine.resolveOddsOrEvens('odds');
-    engine.togglePauseWaterBreak();
-    for (let i = 0; i < 160; i++) engine._animateWaterBreakEntities(1 / 60);
-  } else if (sceneParam === 'streetlights') {
-    engine.homeTeamIndex = engine.userTeamIndex;
-    engine.awayTeamIndex = engine.cpuTeamIndex;
-    engine.teams[engine.awayTeamIndex].score = 5;
-    engine.teams[engine.homeTeamIndex].score = 4;
-    engine.inning = 7;
-    engine.half = 'bottom';
-    engine.lighting.sunProgress = 0.94;
-    engine.lighting.displayProgress = 0.94;
-    engine.lighting.phase = 'streetlights';
-    engine.streetlightsFinalInning = 7;
-    engine._startHalfInning(false);
   }
   syncUI();
 }

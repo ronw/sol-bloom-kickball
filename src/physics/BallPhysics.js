@@ -38,8 +38,11 @@ export class BallPhysics {
 
     // Pitch tracking
     this.pitchType = 'fast';
+    this.pitchTier = 'green'; // 'gold' | 'green' | 'yellow' | 'red'
     this.spinCurve = 0;
     this.isBouncyPitch = false;
+    this.lateDisguiseBounce = false;
+    this.aftertouchStrain = 0;
     this.maxPlateBounceZ = 0;
     this.crossedPlate = false;
 
@@ -56,6 +59,10 @@ export class BallPhysics {
     this.throwTargetBase = null;
     this.throwerId = null;
 
+    // Visual juice (trails & rubber squish)
+    this.trail = [];
+    this.trailColor = null;
+    this.squishTimer = 0;
     this.rollPhase = 0;
   }
 
@@ -75,37 +82,37 @@ export class BallPhysics {
 
   /**
    * Launch a pitch from the Pitcher's Mound toward Home Plate.
-   * @param {Object} opts
-   *   type: 'fast' | 'slow' | 'curve' | 'bouncy'
-   *   aimOffset: lateral offset in pixels (-38 to +38 across home plate)
-   *   smoothQuality: 0..1 (from Smooth-Roll meter; < 0.38 causes accidental bounce!)
+   * Tuned for readable, rhythmic pitch flight (~0.85s fast, ~1.05s curve, ~1.35s slow).
    */
-  launchPitch({ type = 'fast', aimOffset = 0, smoothQuality = 1.0, pitcherSkill = 7 }) {
+  launchPitch({ type = 'fast', aimOffset = 0, smoothQuality = 1.0, pitchTier = null, pitcherSkill = 7 }) {
     this.reset();
     this.mode = 'pitch';
     this.pitchType = type;
+    this.pitchTier = pitchTier || (smoothQuality < 0.36 ? 'red' : smoothQuality >= 0.96 ? 'gold' : 'green');
     this.x = MOUND.x;
     this.y = MOUND.y;
     this.z = 0;
 
-    // Vector from Mound to Home Plate
+    // Vector from Mound to Home Plate (~223px)
     const dx = BASES.home.x - MOUND.x;
     const dy = BASES.home.y - MOUND.y;
     const dist = Math.hypot(dx, dy);
     const ux = dx / dist;
     const uy = dy / dist;
-    // Perpendicular unit vector across Home Plate
     const px = -uy;
     const py = ux;
 
-    const targetX = BASES.home.x + px * aimOffset;
-    const targetY = BASES.home.y + py * aimOffset;
+    // Red misses can pull slightly wider off target
+    const wideErr = this.pitchTier === 'red' ? (Math.random() < 0.5 ? -14 : 14) : 0;
+    const targetX = BASES.home.x + px * (aimOffset + wideErr);
+    const targetY = BASES.home.y + py * (aimOffset + wideErr);
 
-    let speed = 255;
-    if (type === 'fast') speed = 305 + pitcherSkill * 6;
-    else if (type === 'slow') speed = 190;
-    else if (type === 'curve') speed = 255;
-    else if (type === 'bouncy') speed = 265;
+    const goldBonus = this.pitchTier === 'gold' ? 1.07 : this.pitchTier === 'yellow' ? 0.95 : 1.0;
+    let speed = 212;
+    if (type === 'fast') speed = (232 + pitcherSkill * 3.8) * goldBonus; // ~260 px/s -> ~0.85s
+    else if (type === 'slow') speed = 162;                               // ~1.37s
+    else if (type === 'curve') speed = 208 * goldBonus;                  // ~1.05s
+    else if (type === 'bouncy') speed = 206;
 
     const tdx = targetX - this.x;
     const tdy = targetY - this.y;
@@ -114,24 +121,59 @@ export class BallPhysics {
     this.vx = (tdx / tDist) * speed;
     this.vy = (tdy / tDist) * speed;
 
+    const curveMult = this.pitchTier === 'gold' ? 1.3 : 1.0;
     this.spinCurve = type === 'curve'
-      ? (aimOffset >= 0 ? -1 : 1) * (58 + pitcherSkill * 4.5)
+      ? (aimOffset >= 0 ? -1 : 1) * (62 + pitcherSkill * 4.8) * curveMult
       : 0;
 
-    // Sol Bloom No-Bouncies Rule: intentional bouncy OR missed smooth-roll release causes bounce!
-    const accidentalBounce = smoothQuality < 0.36;
+    this.trailColor = type === 'curve' || this.pitchTier === 'gold' ? '#38bdf8' : null;
+
+    // Sol Bloom No-Bouncies Rule: intentional bouncy OR Red-zone miss causes bounce!
+    const accidentalBounce = this.pitchTier === 'red' || smoothQuality < 0.36;
     this.isBouncyPitch = type === 'bouncy' || accidentalBounce;
-    if (this.isBouncyPitch) {
-      this.vz = type === 'bouncy' ? 145 : 95 + (0.36 - smoothQuality) * 140;
+
+    if (type === 'bouncy' && this.pitchTier === 'gold') {
+      // Gold Bouncy Bait disguises itself as a smooth roller until halfway to Home Plate!
+      this.lateDisguiseBounce = true;
+      this.vz = 0;
+    } else if (this.isBouncyPitch) {
+      this.vz = type === 'bouncy' ? 142 : 95 + (0.36 - Math.min(0.36, smoothQuality)) * 130;
     } else {
       this.vz = 0;
     }
   }
 
   /**
+   * Live Spin Aftertouch while a player's pitch is rolling toward Home Plate!
+   * Steering bends the ball laterally; pushing too hard builds strain and pops it into an accidental Bouncy!
+   */
+  applyAftertouch(steerX, dt, staminaRatio = 1.0) {
+    if (this.mode !== 'pitch' || this.crossedPlate) return false;
+    const mag = Math.abs(steerX);
+    if (mag < 0.08) return false;
+
+    const steerSign = Math.sign(steerX);
+    this.spinCurve += steerSign * 145 * dt;
+    this.trailColor = '#22d3ee';
+
+    // Strain builds faster when steering sharply or when pitcher is tired!
+    const staminaFactor = 0.72 + 0.45 * staminaRatio;
+    this.aftertouchStrain += mag * (1.55 / staminaFactor) * dt;
+
+    if (this.aftertouchStrain > 1.05 && !this.isBouncyPitch) {
+      // Over-spun the rubber ball on the turf — it hops into an illegal Bouncy!
+      this.isBouncyPitch = true;
+      this.vz = 92;
+      this.trailColor = '#fb923c';
+      return true; // Signals accidental aftertouch bounce!
+    }
+    return false;
+  }
+
+  /**
    * Launch a kicked ball from Home Plate into the playground!
    */
-  launchKick({ angleRad, exitSpeed, loftVz, sliceSpin = 0 }) {
+  launchKick({ angleRad, exitSpeed, loftVz, sliceSpin = 0, isSweetSpot = false }) {
     this.mode = 'inPlay';
     this.holder = null;
     this.groundBounces = 0;
@@ -145,6 +187,9 @@ export class BallPhysics {
     this.vy = Math.sin(angleRad) * exitSpeed;
     this.vz = Math.max(0, loftVz);
     this.spinCurve = sliceSpin;
+    this.trail = [];
+    this.trailColor = isSweetSpot ? '#fde047' : 'rgba(255, 255, 255, 0.55)';
+    this.squishTimer = isSweetSpot ? 0.16 : 0.09;
   }
 
   /**
@@ -219,6 +264,25 @@ export class BallPhysics {
     if (this.mode === 'dead') return events;
 
     if (this.treeCooldown > 0) this.treeCooldown -= dt;
+    if (this.squishTimer > 0) this.squishTimer = Math.max(0, this.squishTimer - dt);
+
+    // Late-disguised Gold Bouncy Bait pops up halfway to Home Plate!
+    if (this.mode === 'pitch' && this.lateDisguiseBounce) {
+      const distFromMound = Math.hypot(this.x - MOUND.x, this.y - MOUND.y);
+      if (distFromMound >= 112) {
+        this.lateDisguiseBounce = false;
+        this.vz = 138;
+        this.trailColor = '#fb923c';
+      }
+    }
+
+    // Record color-coded ball trail
+    if (this.trailColor && Math.hypot(this.vx, this.vy) > 65) {
+      this.trail.push({ x: this.x, y: this.y, z: this.z, color: this.isCaromCatchable ? '#fb923c' : this.trailColor });
+      if (this.trail.length > 14) this.trail.shift();
+    } else if (this.trail.length > 0) {
+      this.trail.shift();
+    }
 
     const prevX = this.x;
     const prevY = this.y;

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sol Bloom Kickball — Roster Preview &amp; Character Editor</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
   <style>
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -28,9 +29,18 @@
     }
     header h1 {
       margin: 0;
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 900;
       color: #fde047;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-logo {
+      height: 44px;
+      width: auto;
+      display: block;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5));
     }
     .header-actions {
       display: flex;
@@ -201,7 +211,10 @@
 </head>
 <body>
   <header>
-    <h1>🧢 Sol Bloom Kickball — Roster Preview &amp; Character Editor</h1>
+    <h1>
+      <img src="assets/logo.png" alt="Sol Bloom Kickball" class="header-logo" />
+      <span>Roster Preview &amp; Character Editor</span>
+    </h1>
     <div class="header-actions">
       <button id="btn-save" class="btn-save">💾 Save Changes</button>
       <button id="btn-export" class="btn-export">📋 Copy roster.js Code</button>

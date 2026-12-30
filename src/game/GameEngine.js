@@ -15,6 +15,8 @@ import {
   GATE_INSIDE_SPOT,
   MIN_KICK_BUNT_RADIUS,
   BENCHES,
+  BASKETBALL_HOOPS,
+  DEFENSIVE_SHIFTS,
   isFairTerritory,
   distanceFromHome,
   getDefensiveFormation
@@ -55,7 +57,30 @@ export class GameEngine {
     this.isPausedWaterBreak = false;
     this.autoWaterBreaksUsed = 0;
 
+    // Match length (3 = Blitz, 5 = After-School default, 9 = Classic)
+    let savedInn = 5;
+    try {
+      const n = Number(window.localStorage.getItem('sol_bloom_innings_v1'));
+      if ([3, 5, 9].includes(n)) savedInn = n;
+    } catch (_) {}
+    this.regulationInnings = savedInn;
+
+    // Juice, slow-mo & floating callouts
+    this.hitstopTimer = 0;
+    this.screenShake = 0;
+    this.slowMoTimer = 0;
+    this.impactRings = [];
+    this.floatingCallouts = [];
+
     this._setupNewRosterAndTeams();
+  }
+
+  setRegulationInnings(count) {
+    if (![3, 5, 9].includes(count)) return;
+    this.regulationInnings = count;
+    try { window.localStorage.setItem('sol_bloom_innings_v1', String(count)); } catch (_) {}
+    this.lighting.resetRandomStart(null, this.regulationInnings);
+    this.onUIChange();
   }
 
   _setupNewRosterAndTeams() {
@@ -75,14 +100,36 @@ export class GameEngine {
     const teamBKids = shuffled.slice(8, 16);
     this.reservePool = shuffled.slice(16);
 
+    const pickBestPitcherId = (roster) => {
+      const sorted = [...roster].sort((a, b) => (b.stats?.pitching || 5) - (a.stats?.pitching || 5));
+      return sorted[0]?.id || null;
+    };
+    const makeStamina = (roster) => Object.fromEntries(roster.map((k) => [k.id, 100]));
+
     this.teams = [
-      { name: 'Sol Bloom Blue', color: '#38bdf8', roster: teamAKids, batterIdx: 0, score: 0 },
-      { name: 'West Side Orange', color: '#fb923c', roster: teamBKids, batterIdx: 0, score: 0 }
+      {
+        name: 'Sol Bloom Blue',
+        color: '#38bdf8',
+        roster: teamAKids,
+        batterIdx: 0,
+        score: 0,
+        pitcherId: pickBestPitcherId(teamAKids),
+        staminaMap: makeStamina(teamAKids)
+      },
+      {
+        name: 'West Side Orange',
+        color: '#fb923c',
+        roster: teamBKids,
+        batterIdx: 0,
+        score: 0,
+        pitcherId: pickBestPitcherId(teamBKids),
+        staminaMap: makeStamina(teamBKids)
+      }
     ];
 
     this.userTeamIndex = 0;
     this.cpuTeamIndex = 1;
-    this.homeTeamIndex = 0; // Set by Odds-or-Evens!
+    this.homeTeamIndex = 0;
     this.awayTeamIndex = 1;
 
     this.inning = 1;
@@ -95,27 +142,105 @@ export class GameEngine {
     this.streetlightsFinalInning = null;
     this.lastLicksShownForInning = null;
 
+    // Team Captain state: Defensive Shift, Pitch Sequencing & Momentum Streaks
+    this.userShiftIndex = 0; // index into DEFENSIVE_SHIFTS
+    this.lastPitchType = null;
+    this.repeatPitchCount = 0;
+    this.pitcherStrikeStreak = 0;
+    this.teamHitStreak = 0;
+    this.pegWindowTimer = 0;
+    this.pegWindowActive = false;
+    this.sendEmCooldown = 0;
+
     // On-base & active runners
-    this.baseOccupants = { 1: null, 2: null, 3: null }; // kid objects resting on 1B, 2B, 3B
+    this.baseOccupants = { 1: null, 2: null, 3: null };
     this.runners = [];
     this.fielders = [];
     this.selectedFielder = null;
     this.batterEntity = null;
-    this.gateTraveler = null; // Animated arriving or departing kid
+    this.gateTraveler = null;
 
-    // Player pitching UI state
+    // 4-Zone Precision Pitching UI state
     this.pitchUI = {
       typeIndex: 0,
       aimOffset: 0,
       meterPos: 0.5,
       meterDir: 1,
-      greenHalfWidth: 0.18
+      goldHalfWidth: 0.055,
+      greenHalfWidth: 0.16,
+      yellowHalfWidth: 0.27
     };
 
+    this.hitstopTimer = 0;
+    this.screenShake = 0;
+    this.slowMoTimer = 0;
+    this.impactRings = [];
+    this.floatingCallouts = [];
+
     this.gameOverSummary = null;
-    this.lighting.resetRandomStart();
+    this.lighting.resetRandomStart(null, this.regulationInnings);
     this.maxOutsPerHalf = this.lighting.phase === TIME_PHASES.DAYTIME ? 3 : 2;
     this._spawnHalfInningPositions();
+  }
+
+  getActivePitcher(team = this.getFieldingTeam()) {
+    if (!team || team.roster.length === 0) return null;
+    return team.roster.find((k) => k.id === team.pitcherId) || team.roster[0];
+  }
+
+  getPitcherStamina(team = this.getFieldingTeam()) {
+    const p = this.getActivePitcher(team);
+    if (!p) return 100;
+    if (team.staminaMap[p.id] === undefined) team.staminaMap[p.id] = 100;
+    return team.staminaMap[p.id];
+  }
+
+  swapUserPitcher(kidId) {
+    const userTeam = this.teams[this.userTeamIndex];
+    if (!userTeam.roster.some((k) => k.id === kidId)) return false;
+    userTeam.pitcherId = kidId;
+    this.pitcherStrikeStreak = 0;
+    if (!this.isUserTeamBatting()) {
+      this._spawnHalfInningPositions();
+      const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
+      if (this.ball.mode === 'held') this.ball.attachTo(pitcher);
+      this._computePitchMeterZones();
+      this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, `NEW PITCHER: ${pitcher.kid.name.toUpperCase()}!`, '#38bdf8');
+    }
+    this.onUIChange();
+    return true;
+  }
+
+  cycleUserDefensiveShift(dir = 1) {
+    this.userShiftIndex = (this.userShiftIndex + dir + DEFENSIVE_SHIFTS.length) % DEFENSIVE_SHIFTS.length;
+    const shift = DEFENSIVE_SHIFTS[this.userShiftIndex];
+    if (!this.isUserTeamBatting() && ['PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'].includes(this.state)) {
+      this._spawnHalfInningPositions();
+      const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
+      if (this.ball.mode === 'held') this.ball.attachTo(pitcher);
+      this._spawnFloatingCallout(1360, 480, `SHIFT: ${shift.label.toUpperCase()}!`, '#fde047');
+    }
+    this.onUIChange();
+    return shift;
+  }
+
+  getBatterScoutingTell(kid) {
+    if (!kid) return '';
+    const { kickPower = 7, contact = 7, speed = 7 } = kid.stats || {};
+    if (contact >= 9 && kickPower <= 6) return 'Patient Eye • Rarely Chases Bouncies';
+    if (kickPower >= 9) return 'Big Boot • Loves Fastballs, Chases Bouncies';
+    if (speed >= 9) return 'Speed Demon • Weak vs. Changeups';
+    if (kid.footedness === 'L') return 'Lefty Pull Threat • Try Outside Curves';
+    if (kid.age <= 7) return 'Small Zone • Throw Smooth Strikes';
+    return 'Balanced Kicker • Mix Speeds to Fool \'Em';
+  }
+
+  _spawnImpactRing(x, y, color = '#fde047', maxRadius = 64) {
+    this.impactRings.push({ x, y, r: 8, maxRadius, color, life: 0.32, maxLife: 0.32 });
+  }
+
+  _spawnFloatingCallout(x, y, text, color = '#fde047') {
+    this.floatingCallouts.push({ x, y, text, color, life: 1.35, maxLife: 1.35 });
   }
 
   /**
@@ -285,19 +410,27 @@ export class GameEngine {
     if (this.streetlightsFinalInning !== null && this.inning >= this.streetlightsFinalInning) {
       return true;
     }
-    return this.inning >= 9;
+    return this.inning >= this.regulationInnings;
   }
 
   _spawnHalfInningPositions() {
     const fieldingTeam = this.getFieldingTeam();
-    const formation = getDefensiveFormation(fieldingTeam.roster.length);
+    const fieldTeamIdx = this.half === 'top' ? this.homeTeamIndex : this.awayTeamIndex;
+    const shiftId = fieldTeamIdx === this.userTeamIndex ? DEFENSIVE_SHIFTS[this.userShiftIndex].id : 'standard';
+    const formation = getDefensiveFormation(fieldingTeam.roster.length, shiftId);
+
+    // Ensure the team's designated Pitcher is placed on the 'P' slot!
+    const designatedPitcher = this.getActivePitcher(fieldingTeam);
+    const orderedRoster = designatedPitcher
+      ? [designatedPitcher, ...fieldingTeam.roster.filter((k) => k.id !== designatedPitcher.id)]
+      : [...fieldingTeam.roster];
 
     this.fielders = formation.map((slot, idx) => {
-      const kid = fieldingTeam.roster[idx % fieldingTeam.roster.length];
+      const kid = orderedRoster[idx % orderedRoster.length];
       return {
         id: kid.id,
         kid,
-        teamIndex: this.half === 'top' ? this.homeTeamIndex : this.awayTeamIndex,
+        teamIndex: fieldTeamIdx,
         role: slot.role,
         homeX: slot.x,
         homeY: slot.y,
@@ -308,7 +441,8 @@ export class GameEngine {
         vy: 0,
         facing: slot.x > 1480 ? -1 : 1,
         anim: 'idle',
-        diveTimer: 0
+        diveTimer: 0,
+        reactionDelay: kid.age <= 7 ? 0.16 : 0.04
       };
     });
 
@@ -319,6 +453,8 @@ export class GameEngine {
     this.balls = 0;
     this.strikes = 0;
     this.fouls = 0;
+    this.lastPitchType = null;
+    this.repeatPitchCount = 0;
     this._resetPositionsForPitch();
   }
 
@@ -384,18 +520,28 @@ export class GameEngine {
     this._enterPitchReadyState();
   }
 
+  _computePitchMeterZones() {
+    const team = this.getFieldingTeam();
+    const pitcher = this.getActivePitcher(team);
+    const pSkill = pitcher?.stats?.pitching || 7;
+    const stamina = this.getPitcherStamina(team);
+    const staminaMult = 0.62 + 0.38 * (stamina / 100);
+    const dealingBonus = this.pitcherStrikeStreak >= 2 ? 1.25 : 1.0;
+
+    this.pitchUI.goldHalfWidth = Math.min(0.09, (0.032 + pSkill * 0.0045) * staminaMult * dealingBonus);
+    this.pitchUI.greenHalfWidth = Math.min(0.22, (0.095 + pSkill * 0.011) * staminaMult);
+    this.pitchUI.yellowHalfWidth = Math.min(0.34, this.pitchUI.greenHalfWidth + 0.105);
+  }
+
   _enterPitchReadyState() {
     if (this.isUserTeamBatting()) {
       this.state = 'PRE_PITCH';
-      this.stateTimer = 0.85;
+      this.stateTimer = 0.62;
     } else {
-      const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
-      const pSkill = pitcher?.kid?.stats?.pitching || 7;
       this.pitchUI.aimOffset = 0;
-      this.pitchUI.meterPos = 0.15;
+      this.pitchUI.meterPos = 0.12;
       this.pitchUI.meterDir = 1;
-      // Smooth-Roll green zone width scales with pitcher's pitching stat!
-      this.pitchUI.greenHalfWidth = 0.12 + pSkill * 0.014;
+      this._computePitchMeterZones();
       this.state = 'PLAYER_PITCH_AIM';
       this.stateTimer = 0;
     }
@@ -405,9 +551,38 @@ export class GameEngine {
   /**
    * Main fixed-timestep simulation step (60 Hz).
    */
-  update(dt) {
-    this.animTime += dt;
+  update(rawDt) {
+    this.animTime += rawDt;
     const inputFrame = this.input.poll();
+
+    // Update impact rings & floating callouts even during hit-stop!
+    for (let i = this.impactRings.length - 1; i >= 0; i--) {
+      const r = this.impactRings[i];
+      r.life -= rawDt;
+      r.r = r.maxRadius * (1 - Math.max(0, r.life / r.maxLife));
+      if (r.life <= 0) this.impactRings.splice(i, 1);
+    }
+    for (let i = this.floatingCallouts.length - 1; i >= 0; i--) {
+      const c = this.floatingCallouts[i];
+      c.life -= rawDt;
+      c.y -= 28 * rawDt;
+      if (c.life <= 0) this.floatingCallouts.splice(i, 1);
+    }
+    if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - rawDt * 24);
+    if (this.sendEmCooldown > 0) this.sendEmCooldown = Math.max(0, this.sendEmCooldown - rawDt);
+
+    // Hit-stop freeze-frame on crushed kicks, pegs, and carom catches!
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= rawDt;
+      return;
+    }
+
+    // Close-play / hoop-swish / carom brief slow-motion!
+    let dt = rawDt;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= rawDt;
+      dt = rawDt * 0.38;
+    }
 
     // Global Pause -> "WATER BREAK!!" shortcut
     if (inputFrame.justPressedPause && !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(this.state)) {
@@ -470,9 +645,13 @@ export class GameEngine {
         break;
 
       case 'PRE_PITCH':
-        // User at bat: can pre-aim while AI pitcher gets set on the mound
-        this.battingController.update(dt, inputFrame, true);
+        // User at bat: pre-aim & pick Kick Style while AI pitcher does a rhythmic windup on the mound!
+        this.battingController.update(dt, inputFrame, false);
         this.stateTimer -= dt;
+        if (this.stateTimer <= 0.24) {
+          const p = this.fielders.find((f) => f.role === 'P');
+          if (p) p.anim = 'pitch';
+        }
         if (this.stateTimer <= 0) {
           this._launchAIPitch();
         }
@@ -521,7 +700,8 @@ export class GameEngine {
   _updateCamera(dt) {
     const duelStates = ['PRE_PITCH', 'PITCHING', 'PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'];
     const wantZoom = !this.isPausedWaterBreak && duelStates.includes(this.state);
-    this.camera.targetZoom = wantZoom ? 1.44 : 1.0;
+    const duelZoom = (this.isUserTeamBatting() && this.battingController.modeId === 'sweetSpot') ? 1.62 : 1.48;
+    this.camera.targetZoom = wantZoom ? duelZoom : 1.0;
     this.camera.targetCx = wantZoom ? 1565 : LOGICAL_WIDTH * 0.5;
     this.camera.targetCy = wantZoom ? 706 : LOGICAL_HEIGHT * 0.5;
 
@@ -581,6 +761,13 @@ export class GameEngine {
   }
 
   _updatePlayerPitchAim(dt, inputFrame) {
+    // 1-key Team Captain Defensive Shift (Q / E)
+    if (inputFrame.justPressedAdvance) {
+      this.cycleUserDefensiveShift(1);
+    } else if (inputFrame.justPressedRetreat) {
+      this.cycleUserDefensiveShift(-1);
+    }
+
     if (inputFrame.directPitchIndex !== null) {
       this.pitchUI.typeIndex = inputFrame.directPitchIndex % PITCH_TYPES.length;
     } else if (inputFrame.justPressedPitchCycle || inputFrame.justPressedB) {
@@ -603,7 +790,7 @@ export class GameEngine {
       }
     }
 
-    this.pitchUI.aimOffset = Math.max(-36, Math.min(36, this.pitchUI.aimOffset + inputFrame.moveX * 72 * dt));
+    this.pitchUI.aimOffset = Math.max(-36, Math.min(36, this.pitchUI.aimOffset + inputFrame.moveX * 78 * dt));
 
     if (inputFrame.justPressedA) {
       this.pitchUI.meterPos = 0.08;
@@ -613,7 +800,7 @@ export class GameEngine {
   }
 
   _updatePlayerPitchMeter(dt, inputFrame) {
-    this.pitchUI.meterPos += this.pitchUI.meterDir * 1.55 * dt;
+    this.pitchUI.meterPos += this.pitchUI.meterDir * 1.62 * dt;
     if (this.pitchUI.meterPos >= 1) {
       this.pitchUI.meterPos = 1;
       this.pitchUI.meterDir = -1;
@@ -622,42 +809,92 @@ export class GameEngine {
       this.pitchUI.meterDir = 1;
     }
 
-    // Release A (or tap A again) locks the Smooth-Roll Meter!
+    // Release A (or tap A again) locks the 4-Zone Precision Pitching Meter!
     if (inputFrame.justReleasedA || inputFrame.justPressedA) {
-      const distFromCenter = Math.abs(this.pitchUI.meterPos - 0.5);
-      const inGreen = distFromCenter <= this.pitchUI.greenHalfWidth;
-      const smoothQuality = inGreen ? 1.0 : Math.max(0.1, 0.35 - (distFromCenter - this.pitchUI.greenHalfWidth));
+      const dist = Math.abs(this.pitchUI.meterPos - 0.5);
+      let pitchTier = 'red';
+      let smoothQuality = 0.22;
+      if (dist <= this.pitchUI.goldHalfWidth) {
+        pitchTier = 'gold';
+        smoothQuality = 1.0;
+        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, '✨ PERFECT ROLL!', '#fde047');
+        this._spawnImpactRing(MOUND.x, MOUND.y, '#fde047', 42);
+      } else if (dist <= this.pitchUI.greenHalfWidth) {
+        pitchTier = 'green';
+        smoothQuality = 0.88;
+      } else if (dist <= this.pitchUI.yellowHalfWidth) {
+        pitchTier = 'yellow';
+        smoothQuality = 0.65;
+        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'MEATBALL!', '#fb923c');
+      } else {
+        pitchTier = 'red';
+        smoothQuality = 0.2;
+        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'SLOPPY BOUNCY!', '#ef4444');
+      }
 
+      const team = this.getFieldingTeam();
       const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
-      if (pitcher) pitcher.anim = 'pitch';
+      if (pitcher) {
+        pitcher.anim = 'pitch';
+        const curStam = this.getPitcherStamina(team);
+        team.staminaMap[pitcher.id] = Math.max(15, curStam - 4.2);
+      }
+
       const pType = PITCH_TYPES[this.pitchUI.typeIndex].id;
+      if (pType === this.lastPitchType) this.repeatPitchCount += 1;
+      else {
+        this.lastPitchType = pType;
+        this.repeatPitchCount = 1;
+      }
 
       this.ball.launchPitch({
         type: pType,
         aimOffset: this.pitchUI.aimOffset,
         smoothQuality,
+        pitchTier,
         pitcherSkill: pitcher?.kid?.stats?.pitching || 7
       });
       this.aiSwingDecided = false;
+      this.aftertouchBouncedNotified = false;
       this.state = 'PITCHING';
     }
   }
 
   _updatePitchInFlight(dt, inputFrame) {
     if (this.isUserTeamBatting()) {
-      // Human batter controls
+      // Human batter controls (supports all 3 Batting Modes!)
       const intent = this.battingController.update(dt, inputFrame, true);
-      if (this.battingController.getHUDState().isCharging && this.batterEntity) {
-        this.batterEntity.anim = 'kickWindup';
+      const hud = this.battingController.getHUDState();
+
+      // Animate 2-Tap Run-Up approach toward Home Plate!
+      if (this.batterEntity) {
+        if (hud.runUpActive) {
+          const p = Math.min(1, hud.runUpProgress);
+          this.batterEntity.x = BATTER_APPROACH.x + 20 * (1 - p) - 14 * p;
+          this.batterEntity.y = BATTER_APPROACH.y + 12 * (1 - p) - 8 * p;
+          this.batterEntity.anim = 'run';
+        } else if (intent.checkedKick) {
+          this.batterEntity.x = BATTER_APPROACH.x;
+          this.batterEntity.y = BATTER_APPROACH.y;
+          this.batterEntity.anim = 'idle';
+        }
       }
-      if (intent.checkedKick && this.batterEntity) {
-        this.batterEntity.anim = 'idle';
-      }
+
       if (intent.kickTriggered) {
         this._attemptBatterKick(intent);
         if (this.state === 'BALL_IN_PLAY' || this.state === 'PLAY_RESET') return;
       }
     } else {
+      // Player Pitching Live Spin Aftertouch while ball rolls toward Home Plate!
+      if (Math.abs(inputFrame.moveX) > 0.08) {
+        const stamRatio = this.getPitcherStamina() / 100;
+        const bounced = this.ball.applyAftertouch(inputFrame.moveX, dt, stamRatio);
+        if (bounced && !this.aftertouchBouncedNotified) {
+          this.aftertouchBouncedNotified = true;
+          this._spawnFloatingCallout(this.ball.x, this.ball.y - 26, 'OVER-SPUN — BOUNCY!', '#fb923c');
+        }
+      }
+
       // AI Batter decision when pitch approaches Home Plate!
       const distToPlate = Math.hypot(this.ball.x - BASES.home.x, this.ball.y - BASES.home.y);
       if (!this.aiSwingDecided && distToPlate <= 36) {
@@ -684,8 +921,8 @@ export class GameEngine {
   _evaluateAIBatterSwing() {
     const batter = this.getCurrentBatter();
     const contact = batter?.stats?.contact || 7;
+    const power = batter?.stats?.kickPower || 7;
 
-    // Determine if pitch is an enticing strike or chaseable bouncy/corner pitch
     const axisX = BASES.home.x - MOUND.x;
     const axisY = BASES.home.y - MOUND.y;
     const len = Math.hypot(axisX, axisY);
@@ -694,20 +931,36 @@ export class GameEngine {
     const lat = Math.abs((this.ball.x - BASES.home.x) * (-uy) + (this.ball.y - BASES.home.y) * ux);
     const isBouncy = this.ball.isBouncyPitch || this.ball.z > 2.4;
 
-    // Disciplined contact hitters rarely chase bouncies; eager power hitters sometimes bite!
-    let swingProb = 0.88;
+    // Pitch Sequencing & Scouting Mind-Game!
+    const sittingOnIt = this.repeatPitchCount >= 2;
+    const fooledByMixup = this.repeatPitchCount === 1 && (this.ball.pitchTier === 'gold' || this.ball.pitchType === 'slow' || this.ball.pitchType === 'curve');
+
+    let swingProb = 0.86;
     if (isBouncy) {
-      swingProb = Math.max(0.08, 0.44 - contact * 0.038);
+      // Big Boot sluggers chase bouncies more; high-contact patient hitters lay off!
+      const goldBaitBoost = this.ball.pitchTier === 'gold' ? 0.22 : 0;
+      swingProb = Math.max(0.08, 0.34 + (power - contact) * 0.045 + goldBaitBoost);
     } else if (lat > 19) {
-      swingProb = Math.max(0.12, 0.50 - (lat - 19) * 0.03 - contact * 0.02);
+      swingProb = Math.max(0.10, 0.44 - (lat - 19) * 0.028 - contact * 0.02 + (this.ball.pitchTier === 'gold' ? 0.14 : 0));
     } else if (this.strikes === 2) {
-      swingProb = 0.96; // Protect the plate with 2 strikes!
+      swingProb = 0.95;
     }
 
     if (Math.random() < swingProb) {
+      // If fooled by a Gold pitch or speed mixup, chance of a dramatic swing-and-miss whiff!
+      if (fooledByMixup && Math.random() < (this.ball.pitchTier === 'gold' ? 0.34 : 0.18)) {
+        this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'FOOLED \'EM!', '#38bdf8');
+        this._attemptBatterKick({ aimBias: 0, loftBias: 0, strength: 0.4, forceWhiff: true });
+        return;
+      }
+
+      if (sittingOnIt) {
+        this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'SITTING ON IT!', '#fb923c');
+      }
+
       const aimBias = (Math.random() * 1.7 - 0.85);
-      const loftBias = (batter?.stats?.kickPower >= 8 ? 0.35 : 0.0) + (Math.random() - 0.5) * 0.7;
-      const strength = 0.72 + Math.random() * 0.26;
+      const loftBias = (power >= 8 ? 0.35 : 0.0) + (Math.random() - 0.5) * 0.7;
+      const strength = (sittingOnIt ? 0.96 : 0.72) + Math.random() * 0.22;
       this._attemptBatterKick({ aimBias, loftBias, strength });
     }
   }
@@ -720,23 +973,42 @@ export class GameEngine {
       this.batterEntity.anim = 'kickFollow';
     }
 
-    const contact = evaluateKickContact(this.ball, intent, batter);
+    const rallyBoost = this.isUserTeamBatting() && this.teamHitStreak >= 2;
+    const contact = intent.forceWhiff
+      ? { hit: false, whiff: true }
+      : evaluateKickContact(this.ball, intent, batter, { rallyBoost });
+
     if (!contact.hit) {
-      // Whiffed swing & miss! Counts as a Strike!
       this.strikes += 1;
+      if (!this.isUserTeamBatting()) {
+        this.pitcherStrikeStreak += 1;
+        if (this.pitcherStrikeStreak === 2) {
+          this._spawnFloatingCallout(MOUND.x, MOUND.y - 74, '🔥 DEALING!', '#f97316');
+        }
+      }
       if (this.strikes >= 3) {
         this._coachSay('strikeOut', 'short');
         this._recordOutAndQueueNext('STRIKE THREE — OUT!');
       } else {
         this._coachSay('strike', 'short');
-        this._queueNextPitch(1.0);
+        this._queueNextPitch(0.72);
       }
       return;
     }
 
-    // Solid rubber kickball PONG!
-    this.sound.playKick(intent.strength);
-    this.input.rumble(85, 0.4, 0.25);
+    // Solid rubber kickball PONG + Hit-Stop & Shake Juice on crushed sweet-spot kicks!
+    this.sound.playKick(intent.strength || 0.9);
+    this.input.rumble(contact.isSweetSpot ? 130 : 80, contact.isSweetSpot ? 0.65 : 0.38, 0.25);
+
+    if (contact.isSweetSpot) {
+      this.hitstopTimer = 0.055;
+      this.screenShake = 8.5;
+      this._spawnImpactRing(BASES.home.x, BASES.home.y, '#fde047', 74);
+      this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 52, 'CRUSHED!!', '#fde047');
+    } else {
+      this._spawnImpactRing(BASES.home.x, BASES.home.y, '#ffffff', 38);
+    }
+
     this.ball.x = BASES.home.x;
     this.ball.y = BASES.home.y;
     this.ball.launchKick(contact);
@@ -749,30 +1021,37 @@ export class GameEngine {
 
     if (ev.isStrike) {
       this.strikes += 1;
+      if (!this.isUserTeamBatting()) {
+        this.pitcherStrikeStreak += 1;
+        if (this.pitcherStrikeStreak === 2) {
+          this._spawnFloatingCallout(MOUND.x, MOUND.y - 74, '🔥 DEALING!', '#f97316');
+        }
+      }
       if (this.strikes >= 3) {
         this._coachSay('strikeOut', 'short');
         this._recordOutAndQueueNext('CALLED STRIKE THREE!');
       } else {
         this._coachSay('strike', 'short');
-        this._queueNextPitch(1.1);
+        this._queueNextPitch(0.75);
       }
     } else {
       this.balls += 1;
+      if (!this.isUserTeamBatting()) this.pitcherStrikeStreak = 0;
       if (this.balls >= 4) {
         this._coachSay('walk', 'short');
         this._awardWalk();
       } else if (ev.reason === 'bouncy') {
         this._coachSay('ballBouncy', 'short', 'noBouncies');
-        this._queueNextPitch(1.15);
+        this._queueNextPitch(0.82);
       } else {
         this._coachSay('ballWide', 'short');
-        this._queueNextPitch(1.1);
+        this._queueNextPitch(0.75);
       }
     }
     this.onUIChange();
   }
 
-  _queueNextPitch(delay = 1.0) {
+  _queueNextPitch(delay = 0.72) {
     this.state = 'PLAY_RESET';
     this.stateTimer = delay;
     this.pendingResetAction = () => {
@@ -960,6 +1239,7 @@ export class GameEngine {
         if (ev.source === 'fence' || ev.source === 'backboard') this.sound.playFenceClang();
         if (ev.source === 'tree') this.backgroundLife.spawnLeafBurst(ev.x, ev.y, ev.z);
         if (ev.isCaromCatchable) {
+          this.slowMoTimer = Math.max(this.slowMoTimer, 0.36);
           this.banners.showCoachBubble('LIVE CAROM — CATCH IT BEFORE IT DROPS!', 1.6);
         }
       } else if (ev.type === 'foulBunt') {
@@ -987,16 +1267,32 @@ export class GameEngine {
       }
     }
 
-    // 2. Update Baserunners (Player override + Smart Auto-Run)
+    // Close-Play Slow-Mo check on Basketball Hoop swish approaches!
+    if (this.ball.mode === 'inPlay' && this.ball.vz < 0 && this.ball.z > 75 && this.ball.z < 135 && this.slowMoTimer <= 0) {
+      for (const hoop of BASKETBALL_HOOPS) {
+        if (Math.hypot(this.ball.x - hoop.rimX, this.ball.y - hoop.rimY) < 62) {
+          this.slowMoTimer = 0.42;
+          break;
+        }
+      }
+    }
+
+    // 2. Update Baserunners (Auto-Run + 1-Button Captain "SEND 'EM!" Gamble)
     this._updateBaserunners(dt, inputFrame);
     if (this.state !== 'BALL_IN_PLAY') return;
 
-    // 3. Update Fielders (Human manual fielder + AI teammates covering bases / AI defense)
+    // 3. Update Fielders (100% Automatic + 1-Button Captain "PEG 'EM!" Gamble)
     this._updateFielders(dt, inputFrame);
     if (this.state !== 'BALL_IN_PLAY') return;
 
     // 4. Check Play Completion (All live runners settled on bases & ball held in infield, or safety timeout)
     this._checkPlayCompletion(dt);
+  }
+
+  canCallSendEm() {
+    if (!this.isUserTeamBatting() || this.state !== 'BALL_IN_PLAY' || this.sendEmCooldown > 0) return false;
+    if (this.ball.mode === 'dead') return false;
+    return this.runners.some((r) => !r.isOut && !r.scored && r.targetBase < 4 && (!this.flyBallCaught || r.taggedUpAfterCatch));
   }
 
   _releaseHoldingRunnersOnBounce() {
@@ -1010,22 +1306,32 @@ export class GameEngine {
   }
 
   _updateBaserunners(dt, inputFrame) {
-    // Player manual baserunning overrides ('RUN!' / 'BACK!')
+    // Team Captain 1-Button Offense Gamble: [Space] / Click / [A] / [E] = "SEND 'EM!" (wave lead runner for extra base!)
     if (this.isUserTeamBatting()) {
-      if (inputFrame.justPressedAdvance) {
-        for (const r of this.runners) {
-          if (r.isOut || r.scored) continue;
-          if (this.flyBallCaught && !r.taggedUpAfterCatch) continue;
-          const nextBase = Math.min(4, Math.floor(r.progress + 0.08) + 1);
-          r.targetBase = Math.max(Math.ceil(r.targetBase), nextBase);
-          r.overranFirst = false;
+      const sendTrigger = (inputFrame.justPressedA || inputFrame.justPressedAdvance) && this.playElapsed > 0.25;
+      if (sendTrigger && this.canCallSendEm()) {
+        this.sendEmCooldown = 0.55;
+        let waved = null;
+        const sorted = [...this.runners]
+          .filter((r) => !r.isOut && !r.scored && r.targetBase < 4 && (!this.flyBallCaught || r.taggedUpAfterCatch))
+          .sort((a, b) => b.progress - a.progress);
+        for (const r of sorted) {
+          const nextBase = Math.min(4, Math.floor(r.progress + 0.12) + 1);
+          if (nextBase > r.targetBase) {
+            r.targetBase = nextBase;
+            r.overranFirst = false;
+            if (!waved) waved = r;
+          }
+        }
+        if (waved) {
+          this.sound.playWhistle('short');
+          this._spawnFloatingCallout(waved.x, waved.y - 46, 'SEND \'EM!!', '#4ade80');
         }
       } else if (inputFrame.justPressedRetreat) {
         for (const r of this.runners) {
           if (r.isOut || r.scored) continue;
-          if (r.startBase === 0 && r.progress <= 1.02) continue; // Batter must run to 1st
-          const backBase = Math.max(r.startBase, Math.floor(r.progress - 0.04));
-          r.targetBase = backBase;
+          if (r.startBase === 0 && r.progress <= 1.02) continue;
+          r.targetBase = Math.max(r.startBase, Math.floor(r.progress - 0.04));
         }
       }
     }
@@ -1121,31 +1427,14 @@ export class GameEngine {
 
   _updateFielders(dt, inputFrame) {
     const userFielding = !this.isUserTeamBatting();
-    const hasManualMove = userFielding && Math.hypot(inputFrame.moveX, inputFrame.moveY) > 0.08;
+    this.pegWindowActive = false;
 
-    // Continuously keep the best-positioned fielder tracking the ball (unless user is actively steering/diving!)
-    if (this.ball.mode === 'inPlay' && !hasManualMove && (!this.selectedFielder || this.selectedFielder.diveTimer <= 0)) {
+    // Continuously keep the best-positioned automatic fielder tracking the ball!
+    if (this.ball.mode === 'inPlay' && (!this.selectedFielder || this.selectedFielder.diveTimer <= 0)) {
       this._selectClosestFielderToBall(true);
     }
 
-    // Allow Dive (when near ball) or manual fielder switch with B / Shift!
-    if (userFielding && this.ball.mode !== 'held' && inputFrame.justPressedB && this.selectedFielder) {
-      const distToBall = Math.hypot(this.selectedFielder.x - this.ball.x, this.selectedFielder.y - this.ball.y);
-      if (distToBall < 105 && this.selectedFielder.diveTimer <= 0) {
-        // DIVE / LUNGING CATCH!
-        this.selectedFielder.diveTimer = 0.38;
-        const dx = this.ball.x - this.selectedFielder.x;
-        const dy = this.ball.y - this.selectedFielder.y;
-        const d = Math.max(1, Math.hypot(dx, dy));
-        this.selectedFielder.vx = (dx / d) * 315;
-        this.selectedFielder.vy = (dy / d) * 315;
-      } else {
-        this._selectClosestFielderToBall(false);
-      }
-    }
-
     const interceptSpot = this._predictBallInterceptSpot();
-    // Assign base-covering roles to non-chasing teammates!
     const baseCoverMap = this._assignBaseCoverers();
 
     for (const f of this.fielders) {
@@ -1158,57 +1447,56 @@ export class GameEngine {
         f.y += f.vy * dt;
         f.anim = 'dive';
       } else if (this.ball.mode === 'held' && this.ball.holder === f) {
-        // Fielder currently holding the ball!
         f.anim = 'idle';
         if (userFielding) {
-          if (hasManualMove) {
-            this.userHoldAutoThrowTimer = 0;
-            f.x += inputFrame.moveX * moveSpeed * 0.9 * dt;
-            f.y += inputFrame.moveY * moveSpeed * 0.9 * dt;
-            f.anim = 'run';
-            if (Math.abs(inputFrame.moveX) > 0.05) f.facing = inputFrame.moveX >= 0 ? 1 : -1;
-          } else {
-            // Auto-step onto an adjacent forced base (<56px), or auto-throw after 1.45s if player doesn't manually throw/peg!
-            const nearForcedPos = this._findNearbyForcedBasePos(f, 56);
-            if (nearForcedPos) {
-              this._moveEntityToward(f, nearForcedPos.x, nearForcedPos.y, moveSpeed * 0.95 * dt);
-            } else {
-              this.userHoldAutoThrowTimer += dt;
-              if (this.userHoldAutoThrowTimer >= 1.45) {
-                this.userHoldAutoThrowTimer = 0;
-                const smartBase = this._pickSmartThrowBase();
-                if (smartBase) {
-                  this._throwToBase(f, smartBase, f.kid?.stats?.arm || 7);
-                }
-              }
+          // Team Captain Defense: Auto-fielders step onto nearby forced bases, OR flash a 1-button "PEG 'EM!" gamble window!
+          const nearForcedPos = this._findNearbyForcedBasePos(f, 64);
+          const exposed = this.getNearestExposedRunner(f);
+
+          if (nearForcedPos) {
+            this._moveEntityToward(f, nearForcedPos.x, nearForcedPos.y, moveSpeed * dt);
+          } else if (exposed && this.pegWindowTimer < 0.78) {
+            this.pegWindowActive = true;
+            this.pegWindowTimer += dt;
+            if (inputFrame.justPressedA || inputFrame.justPressedB) {
+              // Captain yelled "PEG 'EM!!"
+              this.pegWindowActive = false;
+              this.pegWindowTimer = 99;
+              this._spawnFloatingCallout(f.x, f.y - 48, 'PEG \'EM!!', '#ef4444');
+              this.ball.launchPegAtRunner(f, exposed, f.kid?.stats?.arm || 7);
             }
+          } else {
+            // Execute smart safe automatic base throw!
+            this._handleAIFielderWithBall(f, dt, moveSpeed, false);
           }
-          this._handlePlayerFielderWithBallInput(f, inputFrame);
         } else {
-          this._handleAIFielderWithBall(f, dt, moveSpeed);
+          this._handleAIFielderWithBall(f, dt, moveSpeed, true);
         }
       } else if (f === this.selectedFielder && this.ball.mode !== 'held' && this.ball.mode !== 'throw') {
-        // Primary ball chaser: Automatic Fielding runs straight to predicted intercept spot unless user manually steers!
-        if (userFielding && hasManualMove) {
-          f.x += inputFrame.moveX * moveSpeed * 1.06 * dt;
-          f.y += inputFrame.moveY * moveSpeed * 1.06 * dt;
-          f.anim = 'run';
-          if (Math.abs(inputFrame.moveX) > 0.05) f.facing = inputFrame.moveX >= 0 ? 1 : -1;
-        } else {
-          this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * dt);
+        // Primary automatic ball chaser (older 9-11yo kids can auto-dive on close fly/liner chances!)
+        if (this.playElapsed >= (f.reactionDelay || 0)) {
+          const distToBall = Math.hypot(f.x - this.ball.x, f.y - this.ball.y);
+          if (f.kid.age >= 9 && this.ball.z > 4 && this.ball.z <= 36 && distToBall > 26 && distToBall < 62 && Math.random() < 0.04) {
+            f.diveTimer = 0.34;
+            const dx = this.ball.x - f.x;
+            const dy = this.ball.y - f.y;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            f.vx = (dx / d) * 290;
+            f.vy = (dy / d) * 290;
+          } else {
+            this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * dt);
+          }
         }
       } else if (
         f === this.backupFielder &&
         this.ball.mode === 'inPlay' &&
         !baseCoverMap.has(f)
       ) {
-        // Secondary backup outfielder trails toward the ball to back up deep bounces/caroms!
         this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * 0.85 * dt);
       } else if (baseCoverMap.has(f)) {
         const basePos = baseCoverMap.get(f);
         this._moveEntityToward(f, basePos.x, basePos.y, moveSpeed * 0.95 * dt);
       } else {
-        // Drift back toward home position
         this._moveEntityToward(f, f.homeX, f.homeY, moveSpeed * 0.65 * dt);
       }
 
@@ -1224,6 +1512,17 @@ export class GameEngine {
       if (this.ball.mode === 'held' && this.ball.holder === f) {
         this._checkHolderBaseAndTagOuts(f);
         if (this.state !== 'BALL_IN_PLAY') return;
+      }
+    }
+
+    // Trigger brief Close-Play Slow-Mo on bang-bang throws racing a runner into a base!
+    if (this.ball.mode === 'throw' && this.ball.throwTargetBase && BASES[this.ball.throwTargetBase] && this.slowMoTimer <= 0) {
+      const bPos = BASES[this.ball.throwTargetBase];
+      if (Math.hypot(this.ball.x - bPos.x, this.ball.y - bPos.y) < 75) {
+        const racingRunner = this.runners.find((r) => !r.isOut && !r.scored && !r.isOnBase && Math.hypot(r.x - bPos.x, r.y - bPos.y) < 75);
+        if (racingRunner) {
+          this.slowMoTimer = 0.38;
+        }
       }
     }
   }
@@ -1316,7 +1615,7 @@ export class GameEngine {
 
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
-      this.userHoldAutoThrowTimer = 0;
+      this.pegWindowTimer = 0;
       this.sound.playCatch();
     }
   }
@@ -1344,6 +1643,9 @@ export class GameEngine {
     }
 
     if (wasCarom) {
+      this.hitstopTimer = 0.055;
+      this.screenShake = 6.5;
+      this._spawnImpactRing(fielder.x, fielder.y, '#fb923c', 65);
       const srcLabel = (this.ball.caromSource || 'fence').toUpperCase();
       this.banners.showBanner('CAROM CATCH — OUT!!', `${fielder.kid.name} snagged it off the ${srcLabel} before it touched ground!`, 'carom', 2.3);
       this._coachSay('caromOut', 'double');
@@ -1419,7 +1721,7 @@ export class GameEngine {
     }
   }
 
-  _handleAIFielderWithBall(holder, dt, moveSpeed) {
+  _handleAIFielderWithBall(holder, dt, moveSpeed, allowRandomPeg = true) {
     const arm = holder.kid?.stats?.arm || 7;
 
     // 1. If standing right near a forced base or untagged runner, step on base / tag directly!
@@ -1440,9 +1742,9 @@ export class GameEngine {
       }
     }
 
-    // 2. High-arm AI kids occasionally go for a juicy close-range PEG!
+    // 2. High-arm CPU kids occasionally go for a juicy close-range PEG!
     const exposed = this.getNearestExposedRunner(holder);
-    if (exposed && arm >= 7 && Math.hypot(holder.x - exposed.x, holder.y - exposed.y) < 210 && Math.random() < 0.08) {
+    if (allowRandomPeg && exposed && arm >= 7 && Math.hypot(holder.x - exposed.x, holder.y - exposed.y) < 210 && Math.random() < 0.08) {
       this.ball.launchPegAtRunner(holder, exposed, arm);
       return;
     }
@@ -1553,7 +1855,10 @@ export class GameEngine {
 
   _handlePegCollision(runner, headShot) {
     this.sound.playPeg();
-    this.input.rumble(110, 0.55, 0.35);
+    this.input.rumble(120, 0.6, 0.35);
+    this.hitstopTimer = 0.055;
+    this.screenShake = 7.5;
+    this._spawnImpactRing(runner.x, runner.y - 16, headShot ? '#38bdf8' : '#ef4444', 60);
 
     if (headShot) {
       // Sol Bloom Head-Shot Protection Rule: high throw above shoulders = SAFE!
@@ -1593,10 +1898,18 @@ export class GameEngine {
   }
 
   _commitRunnersAndNextBatter() {
-    // If batter wasn't put out during the play, advance batting order now
+    // If batter wasn't put out during the play, advance batting order & build Rally streak!
     const batterRunner = this.runners.find((r) => r.startBase === 0);
     if (batterRunner && !batterRunner.isOut) {
       this._advanceBattingOrder();
+      if (this.isUserTeamBatting()) {
+        this.teamHitStreak += 1;
+        if (this.teamHitStreak === 2) {
+          this._spawnFloatingCallout(BASES.home.x - 90, BASES.home.y - 68, '⚡ RALLY TIME!', '#fde047');
+        }
+      } else {
+        this.pitcherStrikeStreak = 0;
+      }
     }
 
     this.baseOccupants = { 1: null, 2: null, 3: null };
@@ -1607,7 +1920,7 @@ export class GameEngine {
     }
 
     this.state = 'PLAY_RESET';
-    this.stateTimer = 0.75;
+    this.stateTimer = 0.62;
     this.pendingResetAction = () => this._prepareNextBatter();
     this.onUIChange();
   }
@@ -1730,11 +2043,12 @@ export class GameEngine {
    */
   _incrementOuts() {
     this.outs += 1;
+    if (this.isUserTeamBatting()) this.teamHitStreak = 0;
     this.onUIChange();
     if (this.outs >= this.maxOutsPerHalf) {
       this.ball.mode = 'dead';
       this.state = 'PLAY_RESET';
-      this.stateTimer = 1.45;
+      this.stateTimer = 1.05;
       this.pendingResetAction = () => this._endHalfInning();
       return true;
     }
@@ -1775,19 +2089,19 @@ export class GameEngine {
       return;
     }
 
-    // 2. Regulation 9 innings & Max 1 Extra Inning (10th inning cap!)
-    if (this.inning >= 9) {
+    // 2. Regulation innings (3, 5, or 9) & Max 1 Extra Inning cap!
+    if (this.inning >= this.regulationInnings) {
       if (home.score !== away.score) {
         const winner = home.score > away.score ? home.name : away.name;
         this._finishGame(`${winner} wins in ${this.inning} innings!`);
         return;
       }
-      if (this.inning >= 10) {
-        this._finishGame('END OF THE 10TH — PLAYGROUND TIE GAME!');
+      if (this.inning >= this.regulationInnings + 1) {
+        this._finishGame(`END OF INNING ${this.inning} — PLAYGROUND TIE GAME!`);
         return;
       }
-      // Tied after 9 and still light enough -> 1 Extra Inning!
-      this.banners.showBanner('EXTRA INNING (10TH)!', 'Tied after 9 — One extra inning max!', 'info', 2.6);
+      // Tied after regulation and still light enough -> 1 Extra Inning!
+      this.banners.showBanner(`EXTRA INNING (${this.inning + 1})!`, `Tied after ${this.regulationInnings} — One extra inning max!`, 'info', 2.4);
     }
 
     // Advance to next inning, running between-inning playground events (Water Break, Gate Arrival, or Dusk Departure)!
@@ -1824,17 +2138,23 @@ export class GameEngine {
   }
 
   _runBetweenInningEvents() {
-    // 1. Organic "WATER BREAK!!" every ~3 innings (at most TWICE per game!)
+    // 1. Organic "WATER BREAK!!" (at most TWICE per game; refreshes pitcher stamina +25!)
+    const waterBreakInnings = this.regulationInnings <= 5 ? [2, 4] : [3, 6];
     if (
       this.autoWaterBreaksUsed < 2 &&
-      (this.completedInningNumber === 3 || this.completedInningNumber === 6)
+      waterBreakInnings.includes(this.completedInningNumber)
     ) {
       this.autoWaterBreaksUsed += 1;
+      for (const t of this.teams) {
+        for (const id of Object.keys(t.staminaMap)) {
+          t.staminaMap[id] = Math.min(100, t.staminaMap[id] + 25);
+        }
+      }
       this._spawnHalfInningPositions();
       this._assignWaterBreakBenchTargets();
       this.state = 'AUTO_WATER_BREAK';
-      this.stateTimer = 3.8;
-      this.banners.showBanner('WATER BREAK!!', 'All players running to the benches for water & snacks!', 'waterBreak', 3.4);
+      this.stateTimer = 3.5;
+      this.banners.showBanner('WATER BREAK!!', 'All players hit the benches — Pitcher stamina +25%!', 'waterBreak', 3.2);
       this._coachSay('waterBreak', 'long', 'waterBreak');
       this.onUIChange();
       return;
@@ -2016,9 +2336,12 @@ export class GameEngine {
     const left = Math.max(0, Math.min(LOGICAL_WIDTH - viewW, this.camera.cx - viewW * 0.5));
     const top = Math.max(0, Math.min(LOGICAL_HEIGHT - viewH, this.camera.cy - viewH * 0.5));
 
+    const shakeX = this.screenShake > 0.2 ? (Math.random() - 0.5) * this.screenShake * 2 : 0;
+    const shakeY = this.screenShake > 0.2 ? (Math.random() - 0.5) * this.screenShake * 2 : 0;
+
     ctx.save();
     ctx.scale(z, z);
-    ctx.translate(-left, -top);
+    ctx.translate(-left + shakeX, -top + shakeY);
 
     // 1. Sol Bloom Playground Reference Artwork Background (exact 16:9!)
     if (this.bgImage && this.bgImage.complete && this.bgImage.naturalWidth > 0) {
@@ -2164,8 +2487,32 @@ export class GameEngine {
       drawKickball(ctx, this.ball, shadowStretch, shadowAngle);
     }
 
-    // 5. Chalk puffs, tree leaf bursts & swish sparkles
+    // 5. Chalk puffs, tree leaf bursts, swish sparkles, impact shockwaves & floating comic callouts!
     this.backgroundLife.drawParticles(ctx);
+
+    for (const ring of this.impactRings) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ring.life / ring.maxLife);
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const c of this.floatingCallouts) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (c.life / c.maxLife) * 2.2);
+      ctx.font = '900 22px "Trebuchet MS", Impact, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(c.text, c.x, c.y);
+      ctx.fillStyle = c.color;
+      ctx.fillText(c.text, c.x, c.y);
+      ctx.restore();
+    }
 
     // 6. Afternoon -> Golden Hour -> Dusk -> Lit Windows & Streetlights Overlay!
     this.lighting.renderWorldLighting(ctx);

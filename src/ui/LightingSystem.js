@@ -21,11 +21,13 @@ export class LightingSystem {
     this.resetRandomStart();
   }
 
-  resetRandomStart(presetIndex = null) {
+  resetRandomStart(presetIndex = null, regulationInnings = 5) {
     const idx = presetIndex !== null
       ? presetIndex % START_PRESETS.length
       : Math.floor(Math.random() * START_PRESETS.length);
     this.preset = START_PRESETS[idx];
+    // Scale evening progression so 3-, 5-, and 9-inning games all get a natural Afternoon -> Dusk -> Streetlights arc!
+    this.inningScaleFactor = 9 / Math.max(3, regulationInnings);
     this.sunProgress = this.preset.startProgress;
     this.displayProgress = this.sunProgress;
     this.phase = this._computePhase(this.sunProgress);
@@ -43,8 +45,8 @@ export class LightingSystem {
    */
   advanceHalfInning() {
     const prevPhase = this.phase;
-    // Slight organic variance in how fast evening settles
-    const delta = (this.preset.stepPerInning * 0.5) * (0.9 + Math.random() * 0.25);
+    const baseStep = this.preset.stepPerInning * (this.inningScaleFactor || 1);
+    const delta = (baseStep * 0.5) * (0.9 + Math.random() * 0.25);
     this.sunProgress = Math.min(1.0, this.sunProgress + delta);
     this.phase = this._computePhase(this.sunProgress);
     return this.phase !== prevPhase ? this.phase : null;

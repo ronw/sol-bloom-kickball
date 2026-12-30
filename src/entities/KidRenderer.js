@@ -688,7 +688,23 @@ function drawKidsBike(ctx, dir, t) {
  */
 export function drawKickball(ctx, ball, shadowStretch = 1.0, shadowAngle = 0.45) {
   if (!ball.visible) return;
-  const { x, y, z, radius = 7.8, isCaromCatchable = false } = ball;
+  const { x, y, z, radius = 7.8, isCaromCatchable = false, trail = [], squishTimer = 0 } = ball;
+
+  // Color-coded arcade motion trail (Gold crushed kick, Cyan spin curve, Orange live carom!)
+  if (trail && trail.length > 1) {
+    ctx.save();
+    for (let i = 0; i < trail.length; i++) {
+      const pt = trail[i];
+      const frac = (i + 1) / trail.length;
+      ctx.globalAlpha = frac * 0.46;
+      ctx.fillStyle = pt.color || '#ffffff';
+      const tr = radius * (0.32 + 0.65 * frac);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y - pt.z - radius * 0.55, tr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // Landing / ground shadow (essential visual cue for judging fly balls & bouncies!)
   ctx.save();
@@ -700,20 +716,24 @@ export function drawKickball(ctx, ball, shadowStretch = 1.0, shadowAngle = 0.45)
   ctx.fillStyle = z > 18 ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.28)';
   ctx.fill();
 
-  // If high fly ball, also draw subtle target ring directly beneath (x, y) so outfielders can line up cleanly
+  // If high fly ball, also draw subtle target ring directly beneath (x, y)
   if (z > 24) {
     ctx.beginPath();
     ctx.ellipse(x, y, radius * 1.5, radius * 0.85, 0, 0, Math.PI * 2);
     ctx.strokeStyle = isCaromCatchable ? '#fde047cc' : 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = isCaromCatchable ? 2.2 : 1.3;
+    ctx.lineWidth = isCaromCatchable ? 2.4 : 1.4;
     ctx.setLineDash([3, 3]);
     ctx.stroke();
   }
   ctx.restore();
 
-  // Elevated ball body
+  // Elevated ball body with rubber squish deformation on big kicks!
   ctx.save();
   ctx.translate(x, y - z - radius * 0.55);
+  if (squishTimer > 0) {
+    const s = Math.sin((squishTimer / 0.16) * Math.PI);
+    ctx.scale(1 + 0.32 * s, 1 - 0.24 * s);
+  }
   const visualR = radius * (1 + Math.min(0.42, z / 240));
 
   if (isCaromCatchable) {

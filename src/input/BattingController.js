@@ -1,187 +1,358 @@
 /**
- * Sol Bloom Kickball — Modular Batting Controller
+ * Sol Bloom Kickball — Swappable Multi-Mode Batting Controller
  *
- * Decouples batter input handling from ball physics so alternative batting mechanics
- * (e.g. Pre-Pitch Stance + Single-Tap, or Pull-Back Slingshot) can be swapped in via
- * `setStrategy()` without modifying GameEngine or BallPhysics.
+ * Implements all 3 playtestable kicking mechanics cleanly behind a unified strategy interface:
+ * 1. `pureTiming`  — Pre-Pitch Aim & Kick Style (Grounder / Line Drive / Big Boot) + 1-Tap Pure Timing
+ * 2. `sweetSpot`   — Moving Foot Sweet-Spot Reticle over Home Plate + 1-Tap Contact Kick
+ * 3. `runUp`       — 2-Tap Kickball Run-Up (Tap 1: Sprint up to plate, Tap 2: Boot it; B cancels!)
  */
 
 import { BASES } from '../world/PlaygroundMap.js';
 
-// Angle from Home Plate along 3rd-base line (-3.138 rad) to 1st-base line (-1.808 rad)
 const THIRD_LINE_ANGLE = Math.atan2(BASES.third.y - BASES.home.y, BASES.third.x - BASES.home.x);
 const FIRST_LINE_ANGLE = Math.atan2(BASES.first.y - BASES.home.y, BASES.first.x - BASES.home.x);
-const CENTER_FIELD_ANGLE = (THIRD_LINE_ANGLE + FIRST_LINE_ANGLE) * 0.5; // ~ -2.473 rad
-const HALF_SPREAD = (FIRST_LINE_ANGLE - THIRD_LINE_ANGLE) * 0.52;       // slightly wider than foul lines for hooks/slices
+const CENTER_FIELD_ANGLE = (THIRD_LINE_ANGLE + FIRST_LINE_ANGLE) * 0.5;
+const HALF_SPREAD = (FIRST_LINE_ANGLE - THIRD_LINE_ANGLE) * 0.52;
+
+const MODE_STORAGE_KEY = 'sol_bloom_batting_mode_v1';
+
+export const BATTING_MODES = [
+  {
+    id: 'pureTiming',
+    label: '1-Tap Timing',
+    short: '1-TAP',
+    desc: 'Pick Aim & Kick Style pre-pitch, then 1-tap Space/A on time (don\'t tap on Bouncies!)'
+  },
+  {
+    id: 'sweetSpot',
+    label: 'Foot Reticle',
+    short: 'RETICLE',
+    desc: 'Move your Sneaker Sweet-Spot circle onto the rolling ball, then 1-tap Space/A to boot it!'
+  },
+  {
+    id: 'runUp',
+    label: '2-Tap Run-Up',
+    short: 'RUN-UP',
+    desc: 'Tap 1 starts your kid\'s sprint to Home Plate, Tap 2 boots the ball (Shift/B holds up!)'
+  }
+];
+
+export const KICK_STYLES = [
+  { id: 'grounder', label: 'GROUNDER', loftBias: -0.78, powerBonus: 1.04, windowBonus: 1.05 },
+  { id: 'lineDrive', label: 'LINE DRIVE', loftBias: 0.05, powerBonus: 1.0, windowBonus: 1.14 },
+  { id: 'bigBoot', label: 'BIG BOOT', loftBias: 0.85, powerBonus: 1.12, windowBonus: 0.88 }
+];
 
 /**
- * Mode 1 (Default): Aim + Hold-to-Charge Kick Strength + Timed Release (with Check-Kick Cancel).
- * - Left / Right (`moveX`): Steers kick aim arrow between Left Field (-1) and Right Field (+1).
- * - Up / Down (`moveY`): Adjusts launch loft (Up = High Fly Ball, Neutral = Line Drive, Down = Hard Grounder).
- * - Hold Primary (`A` / `Space` / Click): Builds kick strength meter (0 -> 1.15).
- * - Secondary (`B` / `Shift` / Right-Click / Slide-Off): Check-kick cancel so you can lay off Bouncies & wide Balls!
- * - Release Primary: Executes kick!
+ * Mode 1: Pre-Pitch Aim & Kick Style (Grounder / Line Drive / Big Boot) + 1-Tap Pure Timing
  */
-export class ChargeAndReleaseBattingStrategy {
+export class PureTimingStrategy {
   constructor() {
+    this.modeId = 'pureTiming';
+    this.styleIndex = 1; // Default: Line Drive
+    this.prevStepY = 0;
     this.resetForPitch();
   }
 
   resetForPitch() {
-    this.aimBias = 0;      // -1 (Left Field / 3B) .. +1 (Right Field / 1B)
-    this.loftBias = 0;     // -1 (Grounder) .. +1 (High Fly)
-    this.isCharging = false;
-    this.charge = 0;       // 0 .. 1.15 (sweet spot ~ 0.78 .. 0.96)
-    this.checkedCancel = false;
+    this.aimBias = 0;
+    this.prevStepY = 0;
+  }
+
+  update(dt, inputFrame, pitchInFlight) {
+    // Allow aiming pre-pitch (and fine nudging right up until contact)
+    if (Math.abs(inputFrame.moveX) > 0.08) {
+      this.aimBias = Math.max(-1.05, Math.min(1.05, this.aimBias + inputFrame.moveX * 1.9 * dt));
+    }
+
+    // Discrete Kick Style cycling with W/S or Up/Down
+    const stepY = inputFrame.moveY < -0.45 ? 1 : inputFrame.moveY > 0.45 ? -1 : 0;
+    if (stepY !== 0 && stepY !== this.prevStepY) {
+      this.styleIndex = Math.max(0, Math.min(KICK_STYLES.length - 1, this.styleIndex + stepY));
+    }
+    this.prevStepY = stepY;
+
+    if (!pitchInFlight) return { kickTriggered: false };
+
+    if (inputFrame.justPressedA) {
+      const style = KICK_STYLES[this.styleIndex];
+      return {
+        kickTriggered: true,
+        modeId: this.modeId,
+        aimBias: this.aimBias,
+        loftBias: style.loftBias,
+        strength: 0.94 * style.powerBonus,
+        windowBonus: style.windowBonus,
+        kickStyleId: style.id
+      };
+    }
+    return { kickTriggered: false };
+  }
+
+  getHUDState() {
+    const style = KICK_STYLES[this.styleIndex];
+    return {
+      modeId: this.modeId,
+      aimAngleRad: CENTER_FIELD_ANGLE + this.aimBias * HALF_SPREAD,
+      aimBias: this.aimBias,
+      loftBias: style.loftBias,
+      kickStyleLabel: style.label,
+      kickStyleId: style.id
+    };
+  }
+}
+
+/**
+ * Mode 2: Moving Foot Sweet-Spot Reticle over Home Plate + 1-Tap Contact Kick
+ */
+export class SweetSpotReticleStrategy {
+  constructor() {
+    this.modeId = 'sweetSpot';
+    this.resetForPitch();
+  }
+
+  resetForPitch() {
+    this.reticleX = BASES.home.x;
+    this.reticleY = BASES.home.y;
+  }
+
+  update(dt, inputFrame, pitchInFlight) {
+    const speed = 155;
+    if (Math.hypot(inputFrame.moveX, inputFrame.moveY) > 0.06) {
+      this.reticleX += inputFrame.moveX * speed * dt;
+      this.reticleY += inputFrame.moveY * speed * dt;
+      // Keep reticle inside a generous box around Home Plate
+      const dx = this.reticleX - BASES.home.x;
+      const dy = this.reticleY - BASES.home.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 44) {
+        this.reticleX = BASES.home.x + (dx / d) * 44;
+        this.reticleY = BASES.home.y + (dy / d) * 44;
+      }
+    }
+
+    if (!pitchInFlight) return { kickTriggered: false };
+
+    if (inputFrame.justPressedA) {
+      const dx = (this.reticleX - BASES.home.x) / 44;
+      const dy = (this.reticleY - BASES.home.y) / 44;
+      return {
+        kickTriggered: true,
+        modeId: this.modeId,
+        aimBias: Math.max(-1, Math.min(1, dx * 0.75)),
+        loftBias: Math.max(-0.9, Math.min(0.95, dy * 0.95)), // Reticle placed slightly low/under ball = High Fly!
+        strength: 0.96,
+        reticleX: this.reticleX,
+        reticleY: this.reticleY
+      };
+    }
+    return { kickTriggered: false };
+  }
+
+  getHUDState() {
+    const dx = (this.reticleX - BASES.home.x) / 44;
+    const dy = (this.reticleY - BASES.home.y) / 44;
+    const loft = Math.max(-0.9, Math.min(0.95, dy * 0.95));
+    return {
+      modeId: this.modeId,
+      aimAngleRad: CENTER_FIELD_ANGLE + dx * 0.75 * HALF_SPREAD,
+      aimBias: dx * 0.75,
+      loftBias: loft,
+      reticleX: this.reticleX,
+      reticleY: this.reticleY,
+      kickStyleLabel: loft > 0.35 ? 'HIGH FLY' : loft < -0.35 ? 'GROUNDER' : 'LINE DRIVE'
+    };
+  }
+}
+
+/**
+ * Mode 3: 2-Tap Kickball Run-Up (Tap 1 starts 2-step sprint to Home Plate, Tap 2 boots it!)
+ */
+export class RunUpTwoTapStrategy {
+  constructor() {
+    this.modeId = 'runUp';
+    this.resetForPitch();
+  }
+
+  resetForPitch() {
+    this.aimBias = 0;
+    this.loftBias = 0.12;
+    this.runUpActive = false;
+    this.runUpProgress = 0; // 0 (back) .. 1.0 (sweet spot at plate) .. 1.25 (over-ran)
     this.cancelFlashTimer = 0;
   }
 
-  update(dt, inputFrame, canSwing) {
+  update(dt, inputFrame, pitchInFlight) {
     if (this.cancelFlashTimer > 0) this.cancelFlashTimer -= dt;
 
-    // Smooth directional steering of aim & loft
-    if (Math.abs(inputFrame.moveX) > 0.06) {
-      this.aimBias = Math.max(-1.05, Math.min(1.05, this.aimBias + inputFrame.moveX * 1.95 * dt));
+    if (Math.abs(inputFrame.moveX) > 0.08) {
+      this.aimBias = Math.max(-1.05, Math.min(1.05, this.aimBias + inputFrame.moveX * 1.9 * dt));
     }
-    if (Math.abs(inputFrame.moveY) > 0.08) {
-      // Up (moveY < 0) increases loft (+1); Down (moveY > 0) lowers loft (-1)
-      this.loftBias = Math.max(-1, Math.min(1, -inputFrame.moveY));
-    } else {
-      // Gentle return toward neutral line-drive loft when stick is centered vertically
-      this.loftBias *= Math.max(0, 1 - 3.5 * dt);
+    if (Math.abs(inputFrame.moveY) > 0.1) {
+      this.loftBias = Math.max(-0.85, Math.min(0.9, -inputFrame.moveY * 0.85));
     }
 
-    if (!canSwing) {
-      return { kickTriggered: false };
-    }
+    if (!pitchInFlight) return { kickTriggered: false };
 
-    // Check-kick cancel (press B / Right-Click / Shift or slide finger off Touch A)
-    if (this.isCharging && (inputFrame.justPressedB || inputFrame.canceledA)) {
-      this.isCharging = false;
-      this.charge = 0;
-      this.checkedCancel = true;
+    // Cancel run-up with B / Shift / Right-Click to hold up on a Bouncy!
+    if (this.runUpActive && inputFrame.justPressedB) {
+      this.runUpActive = false;
+      this.runUpProgress = 0;
       this.cancelFlashTimer = 0.65;
       return { kickTriggered: false, checkedKick: true };
     }
 
-    // Start charging
-    if (inputFrame.justPressedA) {
-      this.isCharging = true;
-      this.checkedCancel = false;
-      this.charge = 0.22; // Instant minimum tap floor
-    }
-
-    // Continue charging while held
-    if (this.isCharging && inputFrame.isDownA) {
-      this.charge = Math.min(1.15, this.charge + 1.48 * dt);
-    }
-
-    // Release -> Kick!
-    if (this.isCharging && inputFrame.justReleasedA) {
-      const strength = this.charge;
-      this.isCharging = false;
-      this.charge = 0;
-      return {
-        kickTriggered: true,
-        aimBias: this.aimBias,
-        loftBias: this.loftBias,
-        strength
-      };
+    if (this.runUpActive) {
+      this.runUpProgress = Math.min(1.25, this.runUpProgress + 2.35 * dt);
+      if (inputFrame.justPressedA) {
+        // Momentum bonus peaks around runUpProgress 0.65 .. 1.05!
+        const distFromIdeal = Math.abs(this.runUpProgress - 0.88);
+        const runUpPower = Math.max(0.45, 1.08 - distFromIdeal * 0.85);
+        this.runUpActive = false;
+        this.runUpProgress = 0;
+        return {
+          kickTriggered: true,
+          modeId: this.modeId,
+          aimBias: this.aimBias,
+          loftBias: this.loftBias,
+          strength: runUpPower
+        };
+      }
+    } else if (inputFrame.justPressedA) {
+      // Tap 1: Begin 2-step kickball run-up!
+      this.runUpActive = true;
+      this.runUpProgress = 0.05;
+      return { kickTriggered: false, startedRunUp: true };
     }
 
     return { kickTriggered: false };
   }
 
-  getAimAngleRad() {
-    return CENTER_FIELD_ANGLE + this.aimBias * HALF_SPREAD;
+  getHUDState() {
+    return {
+      modeId: this.modeId,
+      aimAngleRad: CENTER_FIELD_ANGLE + this.aimBias * HALF_SPREAD,
+      aimBias: this.aimBias,
+      loftBias: this.loftBias,
+      runUpActive: this.runUpActive,
+      runUpProgress: this.runUpProgress,
+      checkedCancel: this.cancelFlashTimer > 0,
+      kickStyleLabel: this.loftBias > 0.35 ? 'HIGH FLY' : this.loftBias < -0.35 ? 'GROUNDER' : 'LINE DRIVE'
+    };
   }
 }
 
 export class BattingController {
-  constructor(strategy = new ChargeAndReleaseBattingStrategy()) {
-    this.strategy = strategy;
+  constructor() {
+    let saved = 'pureTiming';
+    try {
+      const s = window.localStorage.getItem(MODE_STORAGE_KEY);
+      if (BATTING_MODES.some((m) => m.id === s)) saved = s;
+    } catch (_) {}
+    this.setMode(saved);
   }
 
-  setStrategy(strategy) {
-    this.strategy = strategy;
-    this.resetForPitch();
+  setMode(modeId) {
+    this.modeId = modeId;
+    if (modeId === 'sweetSpot') this.strategy = new SweetSpotReticleStrategy();
+    else if (modeId === 'runUp') this.strategy = new RunUpTwoTapStrategy();
+    else {
+      this.modeId = 'pureTiming';
+      this.strategy = new PureTimingStrategy();
+    }
+    try {
+      window.localStorage.setItem(MODE_STORAGE_KEY, this.modeId);
+    } catch (_) {}
+  }
+
+  cycleMode() {
+    const idx = BATTING_MODES.findIndex((m) => m.id === this.modeId);
+    const next = BATTING_MODES[(idx + 1) % BATTING_MODES.length];
+    this.setMode(next.id);
+    return next;
+  }
+
+  getModeMeta() {
+    return BATTING_MODES.find((m) => m.id === this.modeId) || BATTING_MODES[0];
   }
 
   resetForPitch() {
     this.strategy.resetForPitch();
   }
 
-  update(dt, inputFrame, canSwing) {
-    return this.strategy.update(dt, inputFrame, canSwing);
+  update(dt, inputFrame, pitchInFlight) {
+    return this.strategy.update(dt, inputFrame, pitchInFlight);
   }
 
   getHUDState() {
-    return {
-      aimAngleRad: this.strategy.getAimAngleRad(),
-      aimBias: this.strategy.aimBias,
-      loftBias: this.strategy.loftBias,
-      isCharging: this.strategy.isCharging,
-      charge: this.strategy.charge,
-      checkedCancel: this.strategy.cancelFlashTimer > 0
-    };
+    return this.strategy.getHUDState();
   }
 }
 
 /**
- * Resolves a kick attempt against the live pitched ball position & batter stats!
+ * Resolves a kick attempt against the live pitched ball position, batter stats,
+ * pitch precision tier ('gold' / 'green' / 'yellow'), and team momentum ('RALLY TIME!').
  */
-export function evaluateKickContact(ball, kickIntent, batter) {
-  const distToPlate = Math.hypot(ball.x - BASES.home.x, ball.y - BASES.home.y);
+export function evaluateKickContact(ball, kickIntent, batter, { rallyBoost = false } = {}) {
   const contactStat = batter?.stats?.contact || 7;
   const powerStat = batter?.stats?.kickPower || 7;
+  const windowMult = (kickIntent.windowBonus || 1.0) * (rallyBoost ? 1.12 : 1.0);
+  const goldPenalty = ball.pitchTier === 'gold' ? 0.84 : 1.0;
 
-  // Sweet-spot window radius scales with batter's Contact stat (26px .. 42px)
-  const hitWindow = 27 + contactStat * 1.6;
-  if (ball.mode !== 'pitch' || distToPlate > hitWindow + 18) {
+  let refX = BASES.home.x;
+  let refY = BASES.home.y;
+  if (kickIntent.modeId === 'sweetSpot' && kickIntent.reticleX !== undefined) {
+    refX = kickIntent.reticleX;
+    refY = kickIntent.reticleY;
+  }
+
+  const distToRef = Math.hypot(ball.x - refX, ball.y - refY);
+  const distToPlate = Math.hypot(ball.x - BASES.home.x, ball.y - BASES.home.y);
+
+  // Generous, readable contact window (30px..48px depending on Contact stat & Kick Style)
+  const hitWindow = (28 + contactStat * 1.8) * windowMult * goldPenalty;
+  if (ball.mode !== 'pitch' || distToPlate > hitWindow + 24 || distToRef > hitWindow + 20) {
     return { hit: false, whiff: true };
   }
 
-  // Signed timing offset: positive = ball hasn't reached plate yet (EARLY kick), negative = LATE kick
+  // Signed timing offset: positive = EARLY kick, negative = LATE kick
   const dx = BASES.home.x - ball.x;
   const dy = BASES.home.y - ball.y;
   const signedTiming = (dx * ball.vx + dy * ball.vy) >= 0 ? distToPlate : -distToPlate;
 
-  // Early kicks pull toward 3rd base (-angle), late kicks push/slice toward 1st base (+angle)!
   const footedDir = batter?.footedness === 'L' ? -1 : 1;
-  const timingAngleShift = -(signedTiming / hitWindow) * 0.36 * footedDir;
+  const timingAngleShift = -(signedTiming / Math.max(18, hitWindow)) * 0.42 * footedDir;
+  const angleRad = CENTER_FIELD_ANGLE + (kickIntent.aimBias || 0) * HALF_SPREAD + timingAngleShift;
 
-  let angleRad = CENTER_FIELD_ANGLE + kickIntent.aimBias * HALF_SPREAD + timingAngleShift;
+  // Contact quality (1.0 dead-center sweet spot!)
+  const timingQuality = Math.max(0.28, 1 - (distToRef / (hitWindow + 18)) * 0.72);
+  const bouncyPenalty = ball.z > 6 ? Math.min(0.42, ball.z / 40) : 0;
+  const meatballBonus = ball.pitchTier === 'yellow' ? 1.12 : ball.pitchTier === 'gold' ? 0.88 : 1.0;
 
-  // Contact quality (1.0 dead center, drops toward edges or if kicking a high bouncy pitch!)
-  const timingQuality = Math.max(0.25, 1 - (distToPlate / (hitWindow + 16)) * 0.72);
-  const bouncyPenalty = ball.z > 6 ? Math.min(0.42, ball.z / 42) : 0;
-
-  // Over-charging (> 1.0) pops the ball higher and trims horizontal exit speed slightly
-  const overCharge = Math.max(0, kickIntent.strength - 0.98);
-  const effectiveStrength = Math.min(1.0, kickIntent.strength);
-
-  const maxExit = 350 + powerStat * 34; // 10 power can blast ~690 px/s deep to hoops or over fences!
-  let exitSpeed = (110 + effectiveStrength * (maxExit - 110)) * timingQuality * (1 - bouncyPenalty * 0.45);
-
-  // Weak tap check (can fall short of the 112px Minimum Kick Bunt Line!)
-  if (kickIntent.strength < 0.27) {
-    exitSpeed *= 0.55;
-  }
+  const effectiveStrength = Math.min(1.12, kickIntent.strength || 0.92);
+  const maxExit = (365 + powerStat * 34) * meatballBonus * (rallyBoost ? 1.06 : 1.0);
+  let exitSpeed = (120 + effectiveStrength * (maxExit - 120)) * timingQuality * (1 - bouncyPenalty * 0.45);
 
   // Launch vertical velocity (loft)
-  let loftVz = 65 + (kickIntent.loftBias + 0.32) * 165 * effectiveStrength;
-  if (bouncyPenalty > 0.1 || overCharge > 0.04) {
-    // Kicking a bouncy ball or over-swinging pops it high into the air!
-    loftVz += 135 * (bouncyPenalty + overCharge * 3);
-    exitSpeed *= 0.78;
-  }
-  if (kickIntent.loftBias < -0.55 && bouncyPenalty === 0) {
-    // Hard driven grounder / low screamer
-    loftVz = Math.max(12, loftVz * 0.35);
-    exitSpeed *= 1.07;
+  let loftBias = kickIntent.loftBias || 0;
+  if (kickIntent.modeId === 'sweetSpot' && kickIntent.reticleY !== undefined) {
+    // Reticle placed lower on screen than ball = kicking UNDER ball -> high fly!
+    loftBias = Math.max(-0.85, Math.min(0.95, (kickIntent.reticleY - ball.y) / 24));
   }
 
-  const sliceSpin = timingAngleShift * 75;
+  let loftVz = 68 + (loftBias + 0.32) * 172 * effectiveStrength;
+  if (bouncyPenalty > 0.1) {
+    loftVz += 140 * bouncyPenalty;
+    exitSpeed *= 0.76;
+  }
+  if (kickIntent.kickStyleId === 'grounder' || (loftBias < -0.55 && bouncyPenalty === 0)) {
+    loftVz = Math.max(10, loftVz * 0.32);
+    exitSpeed *= 1.08;
+  } else if (kickIntent.kickStyleId === 'bigBoot') {
+    loftVz += 55;
+  }
+
+  const isSweetSpot = timingQuality >= 0.78 && bouncyPenalty < 0.08 && effectiveStrength >= 0.82;
 
   return {
     hit: true,
@@ -189,7 +360,8 @@ export function evaluateKickContact(ball, kickIntent, batter) {
     angleRad,
     exitSpeed,
     loftVz,
-    sliceSpin,
-    quality: timingQuality * effectiveStrength
+    sliceSpin: timingAngleShift * 72,
+    quality: timingQuality * effectiveStrength,
+    isSweetSpot
   };
 }

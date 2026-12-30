@@ -236,15 +236,34 @@ export function getSurfaceType(x, y) {
 }
 
 /**
- * Adaptive Defensive Formations for 5 to 10 fielders!
+ * High-value Sol Bloom schoolyard aiming landmarks for Target Glints while batting!
+ */
+export const AIM_TARGET_ZONES = [
+  { id: 'upper_hoop', label: '🏀 SWISH = AUTO HR!', x: 361, y: 246, angleRad: Math.atan2(246 - BASES.home.y, 361 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
+  { id: 'lower_hoop', label: '🏀 SWISH = AUTO HR!', x: 254, y: 572, angleRad: Math.atan2(572 - BASES.home.y, 254 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
+  { id: 'north_gap', label: '⚡ FENCE GAP = HR!', x: 738, y: 132, angleRad: Math.atan2(132 - BASES.home.y, 738 - BASES.home.x), maxLoft: 0.4, color: '#fde047' },
+  { id: 'handball_gap', label: '⚡ HANDBALL GAP = HR!', x: 225, y: 428, angleRad: Math.atan2(428 - BASES.home.y, 225 - BASES.home.x), maxLoft: 0.4, color: '#fde047' },
+  { id: 'right_carom', label: '🌳 CAROM RISK!', x: 1695, y: 315, angleRad: Math.atan2(315 - BASES.home.y, 1695 - BASES.home.x), minLoft: 0.15, color: '#fb923c' }
+];
+
+export const DEFENSIVE_SHIFTS = [
+  { id: 'standard', label: 'Standard', short: 'STD', desc: 'Balanced infield & outfield coverage' },
+  { id: 'infieldIn', label: 'Infield In', short: 'IN', desc: 'Guard against grounders & fast plays home' },
+  { id: 'deepTrack', label: 'Back to Track', short: 'DEEP', desc: 'Guard fence gaps & basketball-court bombs' },
+  { id: 'shiftPull', label: 'Shift Left (Pull)', short: 'PULL', desc: 'Overload Left Field against pull kickers' }
+];
+
+/**
+ * Adaptive Defensive Formations for 5 to 10 fielders + Team Captain Shift Modifiers!
  * Notice at 8 players (our standard starting size):
  *   Dedicated Catcher (C), Pitcher (P), 1B, 2B, 3B, LF/SS Hybrid (Left Fielder covers Shortstop!), CF, RF.
  */
-export function getDefensiveFormation(playerCount) {
+export function getDefensiveFormation(playerCount, shiftId = 'standard') {
   const count = Math.max(5, Math.min(10, playerCount));
+  let slots;
   switch (count) {
     case 10:
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B', x: 1582, y: 515 },
@@ -256,8 +275,9 @@ export function getDefensiveFormation(playerCount) {
         { role: 'CF', x: 1135, y: 318 },
         { role: 'RF', x: 1445, y: 312 }
       ];
+      break;
     case 9:
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B', x: 1582, y: 515 },
@@ -268,21 +288,23 @@ export function getDefensiveFormation(playerCount) {
         { role: 'CF', x: 1148, y: 332 },
         { role: 'RF', x: 1442, y: 318 }
       ];
+      break;
     case 8:
     default:
       // Official Sol Bloom 8-player alignment: Dedicated Catcher + LF also covers Shortstop!
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B', x: 1582, y: 515 },
         { role: '2B', x: 1402, y: 498 },
         { role: '3B', x: 1304, y: 734 },
-        { role: 'LF/SS', x: 1145, y: 605 }, // Hybrid shallow LF / Shortstop!
+        { role: 'LF/SS', x: 1145, y: 605 },
         { role: 'CF', x: 1145, y: 345 },
         { role: 'RF', x: 1442, y: 322 }
       ];
+      break;
     case 7:
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B', x: 1580, y: 515 },
@@ -291,8 +313,9 @@ export function getDefensiveFormation(playerCount) {
         { role: 'LF/SS', x: 1105, y: 575 },
         { role: 'CF/RF', x: 1310, y: 335 }
       ];
+      break;
     case 6:
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B', x: 1578, y: 520 },
@@ -300,14 +323,48 @@ export function getDefensiveFormation(playerCount) {
         { role: 'LF/SS', x: 1130, y: 575 },
         { role: 'CF/RF', x: 1330, y: 348 }
       ];
+      break;
     case 5:
-      // Minimum dusk floor (5 players left after kids get called home for dinner!)
-      return [
+      slots = [
         { role: 'P', x: MOUND.x, y: MOUND.y },
         { role: 'C', x: CATCHER_SPOT.x, y: CATCHER_SPOT.y },
         { role: '1B/RF', x: 1545, y: 470 },
         { role: '3B/SS', x: 1265, y: 695 },
         { role: 'OF', x: 1175, y: 415 }
       ];
+      break;
   }
+
+  if (shiftId === 'standard') return slots;
+
+  return slots.map((s) => {
+    if (s.role === 'P' || s.role === 'C') return s;
+    const isOutfield = s.role.includes('F') || s.role === 'ROV' || s.role === 'OF';
+    let { x, y } = s;
+
+    if (shiftId === 'infieldIn') {
+      // Pull everyone noticeably closer toward Home Plate to cut down grounders & play at the plate!
+      x += (BASES.home.x - x) * (isOutfield ? 0.14 : 0.22);
+      y += (BASES.home.y - y) * (isOutfield ? 0.14 : 0.22);
+    } else if (shiftId === 'deepTrack') {
+      // Outfield backs all the way onto the blue running track / edge of hopscotch; infield plays deep!
+      if (isOutfield) {
+        x += (x - BASES.home.x) * 0.34;
+        y += (y - BASES.home.y) * 0.30;
+      } else {
+        x += (x - BASES.home.x) * 0.12;
+        y += (y - BASES.home.y) * 0.12;
+      }
+    } else if (shiftId === 'shiftPull') {
+      // Overload Left Field / 3rd-base side (lower Y -> higher Y toward 3B line & further Left X!)
+      x -= isOutfield ? 155 : 65;
+      y += isOutfield ? 115 : 42;
+    }
+
+    return {
+      role: s.role,
+      x: Math.max(660, Math.min(1620, Math.round(x))),
+      y: Math.max(185, Math.min(755, Math.round(y)))
+    };
+  });
 }
