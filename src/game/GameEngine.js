@@ -442,7 +442,11 @@ export class GameEngine {
         facing: slot.x > 1480 ? -1 : 1,
         anim: 'idle',
         diveTimer: 0,
-        reactionDelay: kid.age <= 7 ? 0.16 : 0.04
+        errorCooldown: 0,
+        routeMistakeTimer: 0,
+        routeOffsetX: 0,
+        routeOffsetY: 0,
+        reactionDelay: kid.age <= 7 ? 0.24 : kid.age <= 9 ? 0.12 : 0.04
       };
     });
 
@@ -1145,6 +1149,28 @@ export class GameEngine {
       r.isOnBase = false;
     }
 
+    // Reset per-play fielding mistake state; kids occasionally misjudge initial fly-ball breaks!
+    this.ball.alreadyBobbled = false;
+    for (const f of this.fielders) {
+      f.errorCooldown = 0;
+      const isOutfield = f.role.includes('F') || f.role === 'ROV' || f.role === 'OF';
+      const age = f.kid?.age || 9;
+      const misjudgeProb = isOutfield
+        ? Math.max(0.14, 0.46 - (age - 6) * 0.06)
+        : 0.08;
+      if (isHighFly && Math.random() < misjudgeProb) {
+        f.routeMistakeTimer = 0.55 + Math.random() * 0.35;
+        const angle = Math.random() * Math.PI * 2;
+        const errDist = 58 + Math.random() * 44;
+        f.routeOffsetX = Math.cos(angle) * errDist;
+        f.routeOffsetY = Math.sin(angle) * errDist;
+      } else {
+        f.routeMistakeTimer = 0;
+        f.routeOffsetX = 0;
+        f.routeOffsetY = 0;
+      }
+    }
+
     // Auto-select closest fielder to predicted ball trajectory
     this._selectClosestFielderToBall();
     this.onUIChange();
@@ -1440,8 +1466,13 @@ export class GameEngine {
     for (const f of this.fielders) {
       const spdStat = f.kid?.stats?.speed || 7;
       const moveSpeed = 152 + spdStat * 8.5;
+      if (f.errorCooldown > 0) f.errorCooldown = Math.max(0, f.errorCooldown - dt);
+      if (f.routeMistakeTimer > 0) f.routeMistakeTimer = Math.max(0, f.routeMistakeTimer - dt);
 
-      if (f.diveTimer > 0) {
+      if (f.errorCooldown > 0.25) {
+        // Brief kid stumble/recovery after dropping or bobbling the ball!
+        f.anim = 'idle';
+      } else if (f.diveTimer > 0) {
         f.diveTimer -= dt;
         f.x += f.vx * dt;
         f.y += f.vy * dt;
@@ -1484,7 +1515,9 @@ export class GameEngine {
             f.vx = (dx / d) * 290;
             f.vy = (dy / d) * 290;
           } else {
-            this._moveEntityToward(f, interceptSpot.x, interceptSpot.y, moveSpeed * dt);
+            const tx = interceptSpot.x + (f.routeMistakeTimer > 0 ? f.routeOffsetX : 0);
+            const ty = interceptSpot.y + (f.routeMistakeTimer > 0 ? f.routeOffsetY : 0);
+            this._moveEntityToward(f, tx, ty, moveSpeed * dt);
           }
         }
       } else if (
@@ -1558,7 +1591,32 @@ export class GameEngine {
     return map;
   }
 
+  _rollKidFieldingError(fielder, kind /* 'fly' | 'grounder' */) {
+    const isOutfield = fielder.role.includes('F') || fielder.role === 'ROV' || fielder.role === 'OF';
+    const age = Math.max(6, Math.min(11, Number(fielder.kid?.age) || 9));
+    const speed2D = Math.hypot(this.ball.vx, this.ball.vy);
+    const isDark = this.lighting.phase !== TIME_PHASES.DAYTIME;
+
+    let prob;
+    if (kind === 'fly') {
+      // Kids drop fly balls — especially younger outfielders, diving tries, hard liners & dusk!
+      prob = 0.36 - (age - 6) * 0.044; // 36% (6yo) .. 23% (9yo) .. 14% (11yo)
+      if (!isOutfield) prob *= 0.45;
+      if (fielder.diveTimer > 0) prob += 0.12;
+      if (speed2D > 290) prob += 0.09;
+      if (isDark) prob += 0.08;
+    } else {
+      // Grounder bobbles & through-the-legs nutmegs!
+      prob = 0.34 - (age - 6) * 0.040; // 34% (6yo) .. 22% (9yo) .. 14% (11yo)
+      if (!isOutfield) prob *= 0.38;
+      if (speed2D > 250) prob += 0.10;
+    }
+
+    return Math.random() < Math.max(0.04, Math.min(0.58, prob));
+  }
+
   _checkFielderBallPickup(fielder) {
+    if (fielder.errorCooldown > 0) return;
     if (this.ball.mode === 'held' || this.ball.mode === 'dead') return;
     if (this.ball.mode === 'throw' && this.ball.throwerId === fielder.id) return;
     if (this.ball.mode === 'peg' && this.ball.throwerId === fielder.id) return;
@@ -1573,7 +1631,6 @@ export class GameEngine {
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
       this.sound.playCatch();
-      // If a runner JUST arrived safely on that target base ahead of the throw, Coach calls "SAFE!"
       if (targetBaseName && BASES[targetBaseName]) {
         const bPos = BASES[targetBaseName];
         const safeRunner = this.runners.find((r) => !r.isOut && !r.scored && r.isOnBase && Math.hypot(r.x - bPos.x, r.y - bPos.y) < 18);
@@ -1584,11 +1641,35 @@ export class GameEngine {
       return;
     }
 
-    // 2. Fly-Out OR Playground 1-Carom Catch Out!
+    // 2. Fly-Out OR Playground 1-Carom Catch Out (with Kid Dropped-Fly Errors!)
     if (this.ball.mode === 'inPlay' && this.ball.groundBounces === 0) {
       const isPureFly = this.ball.caromCount === 0;
-      const isLegalCarom = this.ball.isCaromCatchable; // 1 carom off fence, tree, or backboard!
+      const isLegalCarom = this.ball.isCaromCatchable;
       if (isPureFly || isLegalCarom) {
+        if (this._rollKidFieldingError(fielder, 'fly')) {
+          // Kid muffed the fly ball — BOINK off their hands/chest into live play!
+          fielder.errorCooldown = 0.72;
+          this.ball.groundBounces = 1;
+          this.ball.isCaromCatchable = false;
+          this.ball.lockedFair = isFairTerritory(this.ball.x, this.ball.y);
+          this.ball.vx = this.ball.vx * 0.25 + (Math.random() - 0.5) * 125;
+          this.ball.vy = this.ball.vy * 0.25 + (Math.random() - 0.5) * 125;
+          this.ball.vz = 76;
+          this.ball.squishTimer = 0.14;
+          this.sound.playPeg();
+          const labels = this.lighting.phase !== TIME_PHASES.DAYTIME
+            ? ['LOST IT IN THE DUSK!', 'DROPPED IT!!', 'OFF THE CHEST!']
+            : ['DROPPED IT!!', 'OFF THE HANDS!', 'DOINK — ERROR!'];
+          const msg = labels[Math.floor(Math.random() * labels.length)];
+          this._spawnFloatingCallout(fielder.x, fielder.y - 54, msg, '#fb923c');
+          if (this.ball.lockedFair) {
+            this._releaseHoldingRunnersOnBounce();
+          } else {
+            this._handleFoulBall('standard');
+          }
+          return;
+        }
+
         this.ball.attachTo(fielder);
         this.selectedFielder = fielder;
         this.sound.playCatch();
@@ -1597,10 +1678,9 @@ export class GameEngine {
       }
     }
 
-    // 3. Grounder / Bounced Ball Scoop!
+    // 3. Grounder / Bounced Ball Scoop (with Kid Bobble & Through-the-Legs Errors!)
     if (this.ball.z <= 27) {
       const dHome = distanceFromHome(this.ball.x, this.ball.y);
-      // Check Minimum-Kick Bunt Line ("No cheap bunts") & Foul territory before 1st/3rd base!
       if (this.ball.lockedFair === null) {
         if (dHome < MIN_KICK_BUNT_RADIUS) {
           this._handleFoulBall('bunt');
@@ -1611,6 +1691,27 @@ export class GameEngine {
           return;
         }
         this.ball.lockedFair = true;
+      }
+
+      if (!this.ball.alreadyBobbled && this._rollKidFieldingError(fielder, 'grounder')) {
+        this.ball.alreadyBobbled = true;
+        fielder.errorCooldown = 0.72;
+        this.sound.playBounce('turf', 0.85);
+        const speed2D = Math.hypot(this.ball.vx, this.ball.vy);
+        if (speed2D > 90 && Math.random() < 0.52) {
+          // Rolled right through their legs!
+          const keepSpd = Math.max(130, speed2D * 0.78);
+          this.ball.vx = (this.ball.vx / speed2D) * keepSpd;
+          this.ball.vy = (this.ball.vy / speed2D) * keepSpd;
+          this._spawnFloatingCallout(fielder.x, fielder.y - 54, 'THROUGH THE LEGS!!', '#fb923c');
+        } else {
+          // Bobbled off their sneakers!
+          this.ball.vx = (Math.random() - 0.5) * 145;
+          this.ball.vy = (Math.random() - 0.5) * 145;
+          this.ball.vz = 60;
+          this._spawnFloatingCallout(fielder.x, fielder.y - 54, 'BOBBLED IT!!', '#fb923c');
+        }
+        return;
       }
 
       this.ball.attachTo(fielder);
@@ -1790,8 +1891,25 @@ export class GameEngine {
   _throwToBase(holder, baseName, arm) {
     const bPos = BASES[baseName];
     if (!bPos) return;
-    if (Math.hypot(holder.x - bPos.x, holder.y - bPos.y) < 22) return; // Already at that base!
-    this.ball.launchThrowToBase(holder, baseName, bPos, arm);
+    const dist = Math.hypot(holder.x - bPos.x, holder.y - bPos.y);
+    if (dist < 22) return; // Already at that base!
+
+    // Kids occasionally sail long outfield throws slightly off-line!
+    const isOutfield = holder.role.includes('F') || holder.role === 'ROV' || holder.role === 'OF';
+    const age = holder.kid?.age || 9;
+    const wildProb = isOutfield && dist > 250
+      ? (age <= 8 || arm <= 6 ? 0.24 : 0.10)
+      : 0.03;
+
+    let target = bPos;
+    if (Math.random() < wildProb) {
+      const angle = Math.random() * Math.PI * 2;
+      const err = 34 + Math.random() * 24;
+      target = { x: bPos.x + Math.cos(angle) * err, y: bPos.y + Math.sin(angle) * err };
+      this._spawnFloatingCallout(holder.x, holder.y - 48, 'WILD THROW!', '#fb923c');
+    }
+
+    this.ball.launchThrowToBase(holder, baseName, target, arm);
   }
 
   getNearestExposedRunner(fromEntity) {

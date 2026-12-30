@@ -347,6 +347,13 @@ export class BallPhysics {
               }
             }
           }
+        } else if (this.mode === 'throw') {
+          // Missed / wild throw hits the ground and becomes a live loose ball!
+          this.mode = 'inPlay';
+          this.groundBounces += 1;
+          this.vx *= 0.62;
+          this.vy *= 0.62;
+          events.push({ type: 'bounce', x: this.x, y: this.y, surface, intensity: 0.45 });
         } else if (this.mode === 'pitch' && impactSpeed > 30) {
           events.push({ type: 'bounce', x: this.x, y: this.y, surface, intensity: 0.35 });
         }
