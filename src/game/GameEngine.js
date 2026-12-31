@@ -71,8 +71,32 @@ export class GameEngine {
     this.slowMoTimer = 0;
     this.impactRings = [];
     this.floatingCallouts = [];
+    this._shiftPillRect = null;
 
     this._setupNewRosterAndTeams();
+  }
+
+  isCompactScreen() {
+    const w = this.canvas?.clientWidth || window.innerWidth || 1280;
+    const h = this.canvas?.clientHeight || window.innerHeight || 720;
+    return w < 960 || h < 520;
+  }
+
+  getPitchBarLayout() {
+    if (this.isCompactScreen() || this.input.activeInputDevice === 'touch') {
+      const cardW = 224;
+      const cardH = 88;
+      const gap = 16;
+      return {
+        cardW,
+        cardH,
+        gap,
+        totalW: cardW * 4 + gap * 3,
+        bottomMargin: 28,
+        compact: true
+      };
+    }
+    return { ...PITCH_BAR_LAYOUT, compact: false };
   }
 
   setRegulationInnings(count) {
@@ -679,10 +703,10 @@ export class GameEngine {
         break;
 
       case 'BATTER_READY':
-        // Pitcher waits on the mound until batter signals READY (Ready button, Space/Enter/R, or Gamepad A)!
-        // Works even while holding a Slingshot pull-back so you can aim first, then tap SPACE to pitch!
+        // Pitcher waits on the mound until batter signals READY (Ready button, quick canvas tap, Space/Enter/R, or Gamepad A)!
+        // Works even while holding a Slingshot pull-back so you can aim first, then tap SPACE/READY to pitch!
         this.battingController.update(dt, inputFrame, false);
-        if (inputFrame.justPressedReady) {
+        if (inputFrame.justPressedReady || inputFrame.quickTap) {
           this.signalBatterReady();
         }
         break;
@@ -732,7 +756,7 @@ export class GameEngine {
       case 'AUTO_WATER_BREAK':
         this._animateWaterBreakEntities(dt);
         this.stateTimer -= dt;
-        if (this.stateTimer <= 0 || inputFrame.justPressedA) {
+        if (this.stateTimer <= 0 || inputFrame.justPressedA || inputFrame.quickTap) {
           this._restoreFromWaterBreak();
           this._continueAfterBetweenInningEvents();
         }
@@ -818,15 +842,29 @@ export class GameEngine {
     }
 
     // Tap directly on pitch selector cards at bottom of canvas!
-    const { cardW, cardH, gap, totalW, bottomMargin } = PITCH_BAR_LAYOUT;
+    const { cardW, cardH, gap, totalW, bottomMargin } = this.getPitchBarLayout();
     const barX = (LOGICAL_WIDTH - totalW) * 0.5;
     const barY = LOGICAL_HEIGHT - cardH - bottomMargin;
     const isPointOnPitchBar = (normPt) => {
       if (!normPt) return false;
       const sx = normPt.x * LOGICAL_WIDTH;
       const sy = normPt.y * LOGICAL_HEIGHT;
-      return sy >= barY - 10 && sy <= barY + cardH + 10 && sx >= barX - 8 && sx <= barX + totalW + 8;
+      return sy >= barY - 14 && sy <= barY + cardH + 14 && sx >= barX - 10 && sx <= barX + totalW + 10;
     };
+    const isPointOnShiftPill = (normPt) => {
+      if (!normPt || !this._shiftPillRect) return false;
+      const r = this._shiftPillRect;
+      const sx = normPt.x * LOGICAL_WIDTH;
+      const sy = normPt.y * LOGICAL_HEIGHT;
+      return sx >= r.x - 10 && sx <= r.x + r.w + 10 && sy >= r.y - 10 && sy <= r.y + r.h + 10;
+    };
+
+    if (inputFrame.canvasTap && isPointOnShiftPill(inputFrame.canvasTap)) {
+      this.cycleUserDefensiveShift(1);
+      this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotPull = 0;
+      return;
+    }
 
     if (inputFrame.canvasTap && isPointOnPitchBar(inputFrame.canvasTap)) {
       const sx = inputFrame.canvasTap.x * LOGICAL_WIDTH;
@@ -841,7 +879,7 @@ export class GameEngine {
 
     // --- SLINGSHOT PULL-BACK & RELEASE PITCHING (Mouse / Touch) ---
     const drag = inputFrame.drag;
-    if (drag && (drag.active || drag.justReleased || drag.canceled) && !isPointOnPitchBar(drag.startNorm)) {
+    if (drag && (drag.active || drag.justReleased || drag.canceled) && !isPointOnPitchBar(drag.startNorm) && !isPointOnShiftPill(drag.startNorm)) {
       if (drag.canceled || inputFrame.justPressedB) {
         this.pitchUI.slingshotActive = false;
         this.pitchUI.slingshotPull = 0;
@@ -853,8 +891,9 @@ export class GameEngine {
       const dx = (drag.currNorm.x - drag.startNorm.x) * LOGICAL_WIDTH;
       const dy = (drag.currNorm.y - drag.startNorm.y) * LOGICAL_HEIGHT;
       const pullDist = Math.hypot(dx, dy);
-      const minPull = 22;
-      const maxPull = 220;
+      const isTouch = drag.pointerType === 'touch';
+      const minPull = isTouch ? 18 : 22;
+      const maxPull = isTouch ? 172 : 220;
 
       // Mound -> Home Plate unit axis and perpendicular
       const ax = BASES.home.x - MOUND.x;
@@ -1056,9 +1095,17 @@ export class GameEngine {
       }
     } else {
       // Player Pitching Live Spin Aftertouch while ball rolls toward Home Plate!
-      if (Math.abs(inputFrame.moveX) > 0.08) {
+      // Works with Keyboard/Stick (moveX) OR direct horizontal finger swipe on the canvas!
+      let spinInput = inputFrame.moveX;
+      if (Math.abs(spinInput) <= 0.08 && inputFrame.drag?.active) {
+        const swipeOffset = (inputFrame.drag.currNorm.x - inputFrame.drag.startNorm.x) * 14;
+        if (Math.abs(swipeOffset) > 0.14) {
+          spinInput = Math.max(-1, Math.min(1, swipeOffset));
+        }
+      }
+      if (Math.abs(spinInput) > 0.08) {
         const stamRatio = this.getPitcherStamina() / 100;
-        const bounced = this.ball.applyAftertouch(inputFrame.moveX, dt, stamRatio);
+        const bounced = this.ball.applyAftertouch(spinInput, dt, stamRatio);
         if (bounced && !this.aftertouchBouncedNotified) {
           this.aftertouchBouncedNotified = true;
           this._spawnFloatingCallout(this.ball.x, this.ball.y - 26, 'OVER-SPUN — BOUNCY!', '#fb923c');
@@ -1519,9 +1566,9 @@ export class GameEngine {
   }
 
   _updateBaserunners(dt, inputFrame) {
-    // Team Captain 1-Button Offense Gamble: [Space] / Click / [A] / [E] = "SEND 'EM!" (wave lead runner for extra base!)
+    // Team Captain 1-Button Offense Gamble: [Space] / Click / Tap / [A] / [E] = "SEND 'EM!" (wave lead runner for extra base!)
     if (this.isUserTeamBatting()) {
-      const sendTrigger = (inputFrame.justPressedA || inputFrame.justPressedAdvance) && this.playElapsed > 0.25;
+      const sendTrigger = (inputFrame.justPressedA || inputFrame.justPressedAdvance || !!inputFrame.canvasTap) && this.playElapsed > 0.25;
       if (sendTrigger && this.canCallSendEm()) {
         this.sendEmCooldown = 0.55;
         let waved = null;
@@ -1679,7 +1726,7 @@ export class GameEngine {
           } else if (exposed && this.pegWindowTimer < 0.78) {
             this.pegWindowActive = true;
             this.pegWindowTimer += dt;
-            if (inputFrame.justPressedA || inputFrame.justPressedB) {
+            if (inputFrame.justPressedA || inputFrame.justPressedB || !!inputFrame.canvasTap) {
               // Captain yelled "PEG 'EM!!"
               this.pegWindowActive = false;
               this.pegWindowTimer = 99;

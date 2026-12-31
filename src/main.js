@@ -2,13 +2,14 @@
  * Sol Bloom Kickball — Browser Bootstrap, Mode Selectors & Team Captain UI Wiring
  */
 
-import { LOGICAL_WIDTH, LOGICAL_HEIGHT } from './world/PlaygroundMap.js';
+import { LOGICAL_WIDTH, LOGICAL_HEIGHT, DEFENSIVE_SHIFTS } from './world/PlaygroundMap.js';
 import { InputManager } from './input/InputManager.js';
 import { BATTING_MODES } from './input/BattingController.js';
 import { SoundSystem } from './audio/SoundSystem.js';
 import { GameEngine } from './game/GameEngine.js';
 
 const canvas = document.getElementById('game-canvas');
+const topToolbar = document.getElementById('top-toolbar');
 const modalTitle = document.getElementById('modal-title');
 const modalOddsEvens = document.getElementById('modal-odds-evens');
 const modalPitcherSwap = document.getElementById('modal-pitcher-swap');
@@ -30,8 +31,17 @@ const btnCycleKickMode = document.getElementById('btn-cycle-kickmode');
 const btnWaterBreak = document.getElementById('btn-water-break');
 const btnToggleTouch = document.getElementById('btn-toggle-touch');
 const btnMute = document.getElementById('btn-mute');
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const btnMobileMenu = document.getElementById('btn-mobile-menu');
+const btnDismissPortrait = document.getElementById('btn-dismiss-portrait');
 const batterReadyBar = document.getElementById('batter-ready-bar');
 const btnBatterReady = document.getElementById('btn-batter-ready');
+
+const mobileContextBar = document.getElementById('mobile-context-bar');
+const mobBtnShift = document.getElementById('mob-btn-shift');
+const mobBtnBack = document.getElementById('mob-btn-back');
+const mobBtnSend = document.getElementById('mob-btn-send');
+const mobBtnPeg = document.getElementById('mob-btn-peg');
 
 const inningsSelector = document.getElementById('innings-selector');
 const battingModeSelector = document.getElementById('batting-mode-selector');
@@ -122,9 +132,23 @@ function renderPitcherSwapList() {
   }
 }
 
+function closeMobileMenu() {
+  topToolbar?.classList.remove('menu-open');
+  btnMobileMenu?.setAttribute('aria-expanded', 'false');
+}
+
+function syncTouchModeAuto() {
+  if (input.userToggledTouchPad) return;
+  const isTouch = input.activeInputDevice === 'touch' || input.isTouchDevice;
+  // Slingshot Pull uses direct touch-drag on the canvas; only auto-show virtual gamepad for stick-based modes!
+  input.showTouchControls = isTouch && engine.battingController.modeId !== 'slingshot';
+}
+
 function toggleSoundMute() {
   const muted = sound.toggleMute();
-  btnMute.textContent = muted ? '🔇 Muted [M]' : '🔊 Sound [M]';
+  btnMute.innerHTML = muted
+    ? '🔇 <span class="pill-label">Muted</span><span class="kb-hint"> [M]</span>'
+    : '🔊 <span class="pill-label">Sound</span><span class="kb-hint"> [M]</span>';
 }
 
 function syncSetupPills() {
@@ -143,6 +167,9 @@ function syncSetupPills() {
 function syncUI() {
   const st = engine.state;
   const anyOverlay = controlsModalOpen || pitcherModalOpen;
+  const isTouch = input.activeInputDevice === 'touch' || input.isTouchDevice;
+  document.body.classList.toggle('is-touch', isTouch);
+  syncTouchModeAuto();
 
   modalTitle.hidden = st !== 'TITLE' || anyOverlay;
   modalOddsEvens.hidden = st !== 'ODDS_EVENS' || anyOverlay;
@@ -152,8 +179,14 @@ function syncUI() {
 
   const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(st);
   btnWaterBreak.hidden = !inActiveMatch;
-  btnWaterBreak.textContent = engine.isPausedWaterBreak ? '▶️ Resume [P]' : '💧 Water Break [P]';
+  btnWaterBreak.innerHTML = engine.isPausedWaterBreak
+    ? '▶️ <span class="pill-label">Resume</span><span class="kb-hint"> [P]</span>'
+    : '💧 <span class="pill-label">Water Break</span><span class="kb-hint"> [P]</span>';
   btnWaterBreak.classList.toggle('active-break', engine.isPausedWaterBreak);
+
+  if (btnToggleTouch) {
+    btnToggleTouch.textContent = input.showTouchControls ? '🎮 Touch Pad: ON' : '🎮 Touch Pad: OFF';
+  }
 
   const canSwapPitcher = inActiveMatch && !engine.isUserTeamBatting() && ['PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'].includes(st) && !engine.isPausedWaterBreak;
   btnSwapPitcher.hidden = !canSwapPitcher;
@@ -163,7 +196,7 @@ function syncUI() {
 
   syncSetupPills();
 
-  // Touch HUD visibility & Team Captain context-aware labels
+  // Virtual Gamepad Touch HUD visibility & Team Captain context-aware labels
   touchHud.hidden = !(inActiveMatch && input.showTouchControls && !engine.isPausedWaterBreak && !anyOverlay);
 
   if (!touchHud.hidden) {
@@ -203,6 +236,30 @@ function syncUI() {
     }
   }
 
+  // Mobile Context-Aware Action Bar (Clean direct-touch pills when virtual gamepad is hidden)
+  const showMobCtx = inActiveMatch && isTouch && !input.showTouchControls && !engine.isPausedWaterBreak && !anyOverlay;
+  if (mobileContextBar) {
+    mobileContextBar.hidden = !showMobCtx;
+    if (showMobCtx) {
+      const userBatting = engine.isUserTeamBatting();
+      const showShift = !userBatting && (st === 'PLAYER_PITCH_AIM' || st === 'PLAYER_PITCH_METER');
+      const showSend = userBatting && st === 'BALL_IN_PLAY' && engine.canCallSendEm();
+      const showBack = userBatting && st === 'BALL_IN_PLAY';
+      const showPeg = !userBatting && st === 'BALL_IN_PLAY' && engine.pegWindowActive;
+
+      if (mobBtnShift) {
+        mobBtnShift.hidden = !showShift;
+        if (showShift) {
+          const shift = DEFENSIVE_SHIFTS[engine.userShiftIndex];
+          mobBtnShift.textContent = `🛡️ SHIFT: ${shift.short}`;
+        }
+      }
+      if (mobBtnSend) mobBtnSend.hidden = !showSend;
+      if (mobBtnBack) mobBtnBack.hidden = !showBack;
+      if (mobBtnPeg) mobBtnPeg.hidden = !showPeg;
+    }
+  }
+
   if (st === 'GAME_OVER' && engine.gameOverSummary) {
     const s = engine.gameOverSummary;
     document.getElementById('gameover-badge').textContent =
@@ -232,23 +289,47 @@ battingModeSelector?.querySelectorAll('[data-batmode]').forEach((btn) => {
 btnCycleKickMode.addEventListener('click', () => {
   const next = engine.battingController.cycleMode();
   engine._spawnFloatingCallout(960, 260, `KICK MODE: ${next.label.toUpperCase()}`, '#38bdf8');
+  closeMobileMenu();
   syncUI();
 });
 
-btnSwapPitcher.addEventListener('click', () => togglePitcherModal(true));
+btnSwapPitcher.addEventListener('click', () => { closeMobileMenu(); togglePitcherModal(true); });
 btnClosePitcher.addEventListener('click', () => togglePitcherModal(false));
 modalPitcherSwap.addEventListener('click', (e) => {
   if (e.target === modalPitcherSwap) togglePitcherModal(false);
 });
 
+function requestMobileLandscape() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const lockLand = () => {
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  };
+  if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+    Promise.resolve(req.call(el)).then(lockLand).catch(lockLand);
+  } else {
+    lockLand();
+  }
+}
+
+// Attempt hardware landscape lock immediately when launched as an installed PWA
+if (window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
+  if (screen.orientation && screen.orientation.lock) {
+    screen.orientation.lock('landscape').catch(() => {});
+  }
+}
+
 btnStartGame.addEventListener('click', () => {
   sound.unlock();
+  if (input.isTouchDevice) requestMobileLandscape();
   sound.playWhistle('short');
   engine.beginOddsOrEvens();
 });
 
 btnTitleControls.addEventListener('click', () => toggleControlsModal(true));
-btnControlsHelp.addEventListener('click', () => toggleControlsModal());
+btnControlsHelp.addEventListener('click', () => { closeMobileMenu(); toggleControlsModal(); });
 btnCloseControls.addEventListener('click', () => toggleControlsModal(false));
 modalControls.addEventListener('click', (e) => {
   if (e.target === modalControls) toggleControlsModal(false);
@@ -271,17 +352,92 @@ btnPlayAgain.addEventListener('click', () => {
 
 btnWaterBreak.addEventListener('click', () => {
   sound.unlock();
+  closeMobileMenu();
   if (controlsModalOpen) toggleControlsModal(false);
   if (pitcherModalOpen) togglePitcherModal(false);
   engine.togglePauseWaterBreak();
 });
 
 btnToggleTouch.addEventListener('click', () => {
+  input.userToggledTouchPad = true;
   input.showTouchControls = !input.showTouchControls;
+  closeMobileMenu();
   syncUI();
 });
 
 btnMute.addEventListener('click', () => toggleSoundMute());
+
+// Mobile Toolbar Overflow Menu
+btnMobileMenu?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = topToolbar.classList.toggle('menu-open');
+  btnMobileMenu.setAttribute('aria-expanded', String(isOpen));
+});
+document.addEventListener('pointerdown', (e) => {
+  if (topToolbar?.classList.contains('menu-open') && !topToolbar.contains(e.target)) {
+    closeMobileMenu();
+  }
+});
+
+// Fullscreen + Landscape Orientation Lock (when supported, e.g., Android Chrome)
+const canFullscreen = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+if (btnFullscreen && canFullscreen) {
+  btnFullscreen.hidden = false;
+  btnFullscreen.addEventListener('click', () => {
+    closeMobileMenu();
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (!isFs) {
+      requestMobileLandscape();
+    } else {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) exit.call(document).catch(() => {});
+    }
+  });
+}
+
+// Portrait Warning Dismiss Fallback
+btnDismissPortrait?.addEventListener('click', () => {
+  document.body.classList.add('portrait-dismissed');
+});
+
+// Mobile Context-Aware Action Pill Handlers (prevent canvas pass-through)
+const bindMobAction = (el, onTap) => {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    sound.unlock();
+    onTap();
+  });
+};
+bindMobAction(mobBtnShift, () => {
+  engine.cycleUserDefensiveShift(1);
+  syncUI();
+});
+bindMobAction(mobBtnSend, () => {
+  input.touchButtons.adv = true;
+  setTimeout(() => { input.touchButtons.adv = false; }, 90);
+});
+bindMobAction(mobBtnBack, () => {
+  input.touchButtons.ret = true;
+  setTimeout(() => { input.touchButtons.ret = false; }, 90);
+});
+bindMobAction(mobBtnPeg, () => {
+  input.touchButtons.a = true;
+  setTimeout(() => { input.touchButtons.a = false; }, 90);
+});
+
+// Auto-Pause on Mobile App Background & Resume Web Audio on Return
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(engine.state);
+    if (inActiveMatch && !engine.isPausedWaterBreak) {
+      engine.togglePauseWaterBreak();
+    }
+  } else {
+    sound.resumeIfSuspended();
+  }
+});
 
 btnBatterReady?.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
@@ -365,8 +521,9 @@ function loop(now) {
 
 let lastTouchHash = '';
 function syncTouchContextIfChanged() {
-  if (touchHud.hidden) return;
-  const h = `${engine.state}|${engine.isUserTeamBatting()}|${engine.pegWindowActive}|${engine.isPausedWaterBreak}|${engine.battingController.modeId}`;
+  if (touchHud.hidden && (!mobileContextBar || mobileContextBar.hidden)) return;
+  const sendOk = engine.canCallSendEm();
+  const h = `${engine.state}|${engine.isUserTeamBatting()}|${engine.pegWindowActive}|${sendOk}|${engine.userShiftIndex}|${engine.isPausedWaterBreak}|${engine.battingController.modeId}`;
   if (h !== lastTouchHash) {
     lastTouchHash = h;
     syncUI();
@@ -379,7 +536,10 @@ syncUI();
 const params = new URLSearchParams(window.location.search);
 const sceneParam = params.get('scene');
 if (sceneParam) {
-  if (params.get('touch') === '1') input.showTouchControls = true;
+  if (params.get('touch') === '1') {
+    input.userToggledTouchPad = true;
+    input.showTouchControls = true;
+  }
   if (params.get('batmode')) engine.battingController.setMode(params.get('batmode'));
   if (sceneParam === 'controls') {
     toggleControlsModal(true);

@@ -20,25 +20,30 @@ export class InputManager {
     this.prevRet = false;
     this.prevReadyKey = false;
 
-    // Touch virtual controls state
+    // Touch virtual controls state (Slingshot uses direct canvas drag; virtual gamepad is optional or auto-enabled for stick modes)
     this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    this.showTouchControls = this.isTouchDevice;
+    this.showTouchControls = false;
+    this.userToggledTouchPad = false;
     this.touchStick = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
     this.touchButtons = { a: false, b: false, cancelA: false, adv: false, ret: false, pitchNext: false };
 
     // Canvas pointer / tap / slingshot drag state (in normalized 0..1 coordinates)
     this.pointer = { x: 960, y: 540, down: false, justTapped: false, rightDown: false, movedRecently: false };
     this._pendingTap = null;
+    this._pendingQuickTap = null;
     this._pendingDigitPitch = null;
     this._pendingUnlockCallback = null;
 
-    // Unified Mouse + Touch canvas drag state for Slingshot Pitching & Kicking!
+    // Unified Mouse + Touch canvas drag state for Slingshot Pitching & Kicking + Direct Touch Spin!
     this._drag = {
       active: false,
       pointerId: null,
       pointerType: null,
       startNorm: { x: 0.5, y: 0.5 },
       currNorm: { x: 0.5, y: 0.5 },
+      prevNorm: { x: 0.5, y: 0.5 },
+      startClient: { x: 0, y: 0 },
+      startTime: 0,
       justStarted: false,
       justReleased: false,
       canceled: false
@@ -57,8 +62,10 @@ export class InputManager {
   }
 
   _notifyInteraction(device) {
-    if (device) this.activeInputDevice = device;
-    if (device === 'touch') this.showTouchControls = true;
+    if (device) {
+      this.activeInputDevice = device;
+      if (device === 'touch') this.isTouchDevice = true;
+    }
     if (this._pendingUnlockCallback) {
       this._pendingUnlockCallback();
     }
@@ -80,14 +87,17 @@ export class InputManager {
       justPressedAdvance: false,
       justPressedRetreat: false,
       justPressedReady: false,
-      canvasTap: null, // { screenNormX, screenNormY }
+      canvasTap: null, // { x, y, pointerType } on pointerdown
+      quickTap: null,  // { x, y, pointerType } on short tap release (dist < 18px)
       drag: {
         active: false,
+        pointerType: null,
         justStarted: false,
         justReleased: false,
         canceled: false,
         startNorm: { x: 0.5, y: 0.5 },
-        currNorm: { x: 0.5, y: 0.5 }
+        currNorm: { x: 0.5, y: 0.5 },
+        deltaXNorm: 0
       },
       device: this.activeInputDevice
     };
@@ -147,7 +157,7 @@ export class InputManager {
         if (e.pointerType !== 'touch') {
           this.pointer.down = true;
         }
-        this._pendingTap = norm;
+        this._pendingTap = { x: norm.x, y: norm.y, pointerType: e.pointerType };
 
         // Begin canvas slingshot drag!
         if (!this._drag.active) {
@@ -157,6 +167,9 @@ export class InputManager {
           this._drag.pointerType = e.pointerType;
           this._drag.startNorm = { x: norm.x, y: norm.y };
           this._drag.currNorm = { x: norm.x, y: norm.y };
+          this._drag.prevNorm = { x: norm.x, y: norm.y };
+          this._drag.startClient = { x: e.clientX, y: e.clientY };
+          this._drag.startTime = performance.now();
           this._drag.justStarted = true;
           this._drag.justReleased = false;
           this._drag.canceled = false;
@@ -172,6 +185,11 @@ export class InputManager {
         if (this._drag.active && e.pointerId === this._drag.pointerId) {
           const norm = this._clientToNorm(e.clientX, e.clientY);
           this._drag.currNorm = { x: norm.x, y: norm.y };
+          const movePx = Math.hypot(e.clientX - this._drag.startClient.x, e.clientY - this._drag.startClient.y);
+          const durMs = performance.now() - this._drag.startTime;
+          if (movePx < 18 && durMs < 340) {
+            this._pendingQuickTap = { x: norm.x, y: norm.y, pointerType: this._drag.pointerType };
+          }
           this._drag.active = false;
           this._drag.pointerId = null;
           this._drag.justReleased = true;
@@ -209,7 +227,7 @@ export class InputManager {
    */
   bindTouchHUD({ stickZone, stickKnob, btnA, btnB, btnRun, btnBack, btnPitch }) {
     if (stickZone && stickKnob) {
-      const maxR = 44;
+      const getMaxR = () => Math.max(26, (stickZone.clientWidth || 120) * 0.34);
       stickZone.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -220,12 +238,12 @@ export class InputManager {
         this.touchStick.id = e.pointerId;
         this.touchStick.startX = rect.left + rect.width / 2;
         this.touchStick.startY = rect.top + rect.height / 2;
-        this._updateStick(e.clientX, e.clientY, maxR, stickKnob);
+        this._updateStick(e.clientX, e.clientY, getMaxR(), stickKnob);
       });
 
       stickZone.addEventListener('pointermove', (e) => {
         if (!this.touchStick.active || e.pointerId !== this.touchStick.id) return;
-        this._updateStick(e.clientX, e.clientY, maxR, stickKnob);
+        this._updateStick(e.clientX, e.clientY, getMaxR(), stickKnob);
       });
 
       const endStick = (e) => {
@@ -279,9 +297,17 @@ export class InputManager {
     bindHoldBtn(btnPitch, 'pitchNext', false);
   }
 
+  _isForcedLandscape() {
+    return typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(max-width: 900px) and (orientation: portrait) and (pointer: coarse), (max-width: 640px) and (orientation: portrait)').matches;
+  }
+
   _updateStick(clientX, clientY, maxR, knob) {
-    let dx = clientX - this.touchStick.startX;
-    let dy = clientY - this.touchStick.startY;
+    const sdx = clientX - this.touchStick.startX;
+    const sdy = clientY - this.touchStick.startY;
+    let dx = this._isForcedLandscape() ? sdy : sdx;
+    let dy = this._isForcedLandscape() ? -sdx : sdy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxR) {
       dx = (dx / dist) * maxR;
@@ -294,6 +320,12 @@ export class InputManager {
 
   _clientToNorm(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
+    if (this._isForcedLandscape()) {
+      return {
+        x: Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height))),
+        y: Math.max(0, Math.min(1, (rect.right - clientX) / Math.max(1, rect.width)))
+      };
+    }
     return {
       x: Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width))),
       y: Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)))
@@ -365,13 +397,20 @@ export class InputManager {
       this.touchButtons.cancelA = false;
     }
 
+    const deltaXNorm = this._drag.active
+      ? (this._drag.currNorm.x - this._drag.prevNorm.x)
+      : 0;
+    this._drag.prevNorm = { x: this._drag.currNorm.x, y: this._drag.currNorm.y };
+
     const dragSnapshot = {
       active: this._drag.active,
+      pointerType: this._drag.pointerType,
       justStarted: this._drag.justStarted,
       justReleased: this._drag.justReleased,
       canceled: this._drag.canceled,
       startNorm: { x: this._drag.startNorm.x, y: this._drag.startNorm.y },
-      currNorm: { x: this._drag.currNorm.x, y: this._drag.currNorm.y }
+      currNorm: { x: this._drag.currNorm.x, y: this._drag.currNorm.y },
+      deltaXNorm
     };
 
     this.frame = {
@@ -390,6 +429,7 @@ export class InputManager {
       justPressedRetreat: downRet && !this.prevRet,
       justPressedReady: downReadyKey && !this.prevReadyKey,
       canvasTap: this._pendingTap,
+      quickTap: this._pendingQuickTap,
       drag: dragSnapshot,
       device: this.activeInputDevice
     };
@@ -402,6 +442,7 @@ export class InputManager {
     this.prevRet = downRet;
     this.prevReadyKey = downReadyKey;
     this._pendingTap = null;
+    this._pendingQuickTap = null;
     this._pendingDigitPitch = null;
     this._drag.justStarted = false;
     this._drag.justReleased = false;
@@ -411,10 +452,13 @@ export class InputManager {
   }
 
   /**
-   * Subtle controller vibration on handheld consoles / gamepads!
+   * Subtle controller vibration on handheld consoles / gamepads + haptic feedback on mobile!
    */
   rumble(durationMs = 90, strong = 0.35, weak = 0.2) {
     try {
+      if (this.activeInputDevice === 'touch' && navigator.vibrate) {
+        navigator.vibrate(Math.max(12, Math.min(80, Math.round(durationMs * (0.4 + strong * 0.5)))));
+      }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (const gp of pads) {
         if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) {

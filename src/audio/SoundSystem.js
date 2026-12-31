@@ -27,6 +27,12 @@ export class SoundSystem {
     }
   }
 
+  resumeIfSuspended() {
+    if (!this.muted && this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   toggleMute() {
     this.muted = !this.muted;
     if (this.muted) this.stopActiveVoice();

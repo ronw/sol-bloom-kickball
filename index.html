@@ -3,8 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sol Bloom" />
   <title>Sol Bloom Kickball</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,6 +20,7 @@
       <div class="portrait-icon">📱↻</div>
       <h2>Rotate to Landscape!</h2>
       <p>Sol Bloom is wide 16:9 — turn your phone sideways for full-field kickball.</p>
+      <button id="btn-dismiss-portrait" type="button" class="portrait-dismiss-btn">Play in Portrait Anyway</button>
     </div>
   </div>
 
@@ -24,26 +32,34 @@
       <!-- Top-Right Utility & Team Captain Controls -->
       <div id="top-toolbar">
         <button id="btn-swap-pitcher" class="hud-pill" title="Swap Your Pitcher (between pitches)" hidden>
-          🔄 Swap Pitcher
-        </button>
-        <button id="btn-cycle-kickmode" class="hud-pill" title="Switch Batting Control Mode">
-          👟 Kick: Slingshot Pull
+          🔄 <span class="pill-label">Swap Pitcher</span>
         </button>
         <button id="btn-water-break" class="hud-pill" title="Call Water Break (Pause - P / Esc / Start)" hidden>
-          💧 Water Break [P]
-        </button>
-        <button id="btn-controls-help" class="hud-pill" title="Show Keyboard, Mouse &amp; Controller Shortcuts [H]">
-          ⌨️ Controls [H]
-        </button>
-        <button id="btn-toggle-touch" class="hud-pill" title="Toggle On-Screen Touch Controls">
-          🎮 Touch Pad
+          💧 <span class="pill-label">Water Break</span><span class="kb-hint"> [P]</span>
         </button>
         <button id="btn-mute" class="hud-pill" title="Mute / Unmute Sound [M]">
-          🔊 Sound [M]
+          🔊 <span class="pill-label">Sound</span><span class="kb-hint"> [M]</span>
         </button>
-        <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview &amp; Customize Kids and Coach">
-          🧢 Roster
-        </a>
+        <button id="btn-fullscreen" class="hud-pill" title="Toggle Fullscreen" hidden>
+          ⛶
+        </button>
+        <button id="btn-mobile-menu" class="hud-pill mobile-only-pill" title="More Options" aria-expanded="false">
+          ☰
+        </button>
+        <div id="toolbar-secondary">
+          <button id="btn-cycle-kickmode" class="hud-pill" title="Switch Batting Control Mode">
+            👟 Kick: Slingshot Pull
+          </button>
+          <button id="btn-controls-help" class="hud-pill" title="Show Keyboard, Mouse &amp; Controller Shortcuts [H]">
+            ⌨️ Controls<span class="kb-hint"> [H]</span>
+          </button>
+          <button id="btn-toggle-touch" class="hud-pill" title="Toggle On-Screen Virtual Gamepad">
+            🎮 Touch Pad
+          </button>
+          <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview &amp; Customize Kids and Coach">
+            🧢 Roster
+          </a>
+        </div>
       </div>
 
       <!-- Title Screen Overlay -->
@@ -102,10 +118,10 @@
         <div class="modal-card">
           <div class="badge-tag">WHO GETS LAST LICKS?</div>
           <h2>"Once, Twice, Three… SHOOT!"</h2>
-          <p class="subtitle">Call <strong>Odds</strong> (<kbd>Space</kbd> / <kbd>A</kbd>) or <strong>Evens</strong> (<kbd>Shift</kbd> / <kbd>B</kbd>) to decide who kicks second and gets <strong>Last Licks</strong>!</p>
+          <p class="subtitle">Call <strong>Odds</strong><span class="kb-hint"> (<kbd>Space</kbd> / <kbd>A</kbd>)</span> or <strong>Evens</strong><span class="kb-hint"> (<kbd>Shift</kbd> / <kbd>B</kbd>)</span> to decide who kicks second and gets <strong>Last Licks</strong>!</p>
           <div class="modal-actions">
-            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS [Space]</button>
-            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS [Shift]</button>
+            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS<span class="kb-hint"> [Space]</span></button>
+            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS<span class="kb-hint"> [Shift]</span></button>
           </div>
         </div>
       </div>
@@ -132,45 +148,45 @@
             <div class="shortcut-box">
               <h3>🔴 At Bat (Slingshot Pull + Ready!)</h3>
               <ul>
-                <li><strong>Ready First:</strong> Click <strong>✋ READY!</strong> (or press <kbd>Space</kbd>/<kbd>R</kbd>) when you're set — the pitcher waits for you!</li>
-                <li><strong>Slingshot Pull (Default):</strong> Drag back to aim &amp; set power (Grounder → Line Drive → Big Boot), release as the ball hits Home Plate! Slide back or right-click to hold up.</li>
-                <li><strong>Other Modes:</strong> Switch anytime with <strong>👟 Kick</strong> in the top bar (1-Tap Timing, Foot Reticle, 2-Tap Run-Up).</li>
+                <li><strong>Ready First:</strong> Tap <strong>✋ READY!</strong> (or quick-tap the field<span class="kb-hint"> / press <kbd>Space</kbd></span>) when set — the pitcher waits for you!</li>
+                <li><strong>Slingshot Pull (Default):</strong> Drag back anywhere to aim &amp; set power (Grounder → Line Drive → Big Boot), release as the ball hits Home Plate! Slide back to center<span class="kb-hint"> or right-click</span> to hold up.</li>
+                <li><strong>Other Modes:</strong> Switch anytime with <strong>👟 Kick</strong> in the menu (1-Tap Timing, Foot Reticle, 2-Tap Run-Up).</li>
               </ul>
             </div>
             <div class="shortcut-box">
               <h3>🏃 Offense Captain Call (Auto-Run)</h3>
               <ul>
                 <li>Your kids run the bases smartly on their own!</li>
-                <li><kbd>Space</kbd> (or <kbd>E</kbd> / Click) — <strong>"SEND 'EM!"</strong> Wave your lead runner to gamble for an extra base!</li>
-                <li><kbd>Q</kbd> — <strong>"BACK!"</strong> Retreat or tag up on fly balls.</li>
+                <li><strong>Tap field / SEND 'EM!</strong><span class="kb-hint"> (<kbd>Space</kbd> / <kbd>E</kbd>)</span> — Wave your lead runner to gamble for an extra base!</li>
+                <li><strong>BACK!</strong><span class="kb-hint"> (<kbd>Q</kbd>)</span> — Retreat or tag up on fly balls.</li>
               </ul>
             </div>
             <div class="shortcut-box">
               <h3>⚾ Slingshot Pitching + Spin Aftertouch</h3>
               <ul>
-                <li><strong>Drag Back &amp; Release:</strong> Pull back to aim across Home Plate &amp; control speed (Short = Changeup, Medium = Smooth, Deep = Heater, Red = Over-pull Bouncy!).</li>
-                <li><kbd>1</kbd>–<kbd>4</kbd> or Click Card — Style (Fast, Slow, Curve, Bouncy Bait) • <kbd>Space</kbd> Classic 4-Zone Bar.</li>
-                <li><strong>While Rolling:</strong> Steer <kbd>←</kbd>/<kbd>→</kbd> to curve spin — over-spinning makes it hop into a Bouncy!</li>
+                <li><strong>Drag Back &amp; Release:</strong> Pull back anywhere to aim across Home Plate &amp; control speed (Short = Changeup, Medium = Smooth, Deep = Heater, Red = Over-pull Bouncy!).</li>
+                <li><strong>Tap Pitch Card</strong><span class="kb-hint"> (<kbd>1</kbd>–<kbd>4</kbd>)</span> — Fast, Slow, Curve, Bouncy Bait<span class="kb-hint"> • <kbd>Space</kbd> Classic 4-Zone Bar</span>.</li>
+                <li><strong>While Rolling:</strong> Swipe left/right<span class="kb-hint"> or <kbd>←</kbd>/<kbd>→</kbd></span> to curve spin — over-spinning makes it hop into a Bouncy!</li>
               </ul>
             </div>
             <div class="shortcut-box">
               <h3>🧤 Defense Captain Calls (Auto-Field)</h3>
               <ul>
                 <li>Your 7 fielders chase, dive, catch caroms &amp; throw automatically!</li>
-                <li><kbd>Q</kbd> / <kbd>E</kbd> Pre-Pitch — Call <strong>Defensive Shift</strong> (Standard / Infield In / Back to Track / Shift Left)</li>
-                <li><kbd>Space</kbd> (or Click) when red prompt flashes — <strong>"PEG 'EM!"</strong> Risk throwing directly at the runner!</li>
-                <li>Click <strong>🔄 Swap Pitcher</strong> when your pitcher's stamina runs low!</li>
+                <li><strong>Tap SHIFT</strong><span class="kb-hint"> (<kbd>Q</kbd>/<kbd>E</kbd>)</span> Pre-Pitch — Call <strong>Defensive Shift</strong> (Standard / Infield In / Back to Track / Shift Left).</li>
+                <li><strong>Tap field / PEG 'EM!</strong><span class="kb-hint"> (<kbd>Space</kbd>)</span> when red prompt flashes — Risk throwing directly at the runner!</li>
+                <li>Tap <strong>🔄 Swap Pitcher</strong> when your pitcher's stamina runs low!</li>
               </ul>
             </div>
           </div>
-          <p class="global-keys-line">
+          <p class="global-keys-line kb-hint">
             <strong>Anytime Shortcuts:</strong>
             <kbd>P</kbd> or <kbd>Esc</kbd> Call <strong>"WATER BREAK!"</strong> (Pause) &nbsp;•&nbsp;
             <kbd>M</kbd> Mute/Unmute Sound &nbsp;•&nbsp;
             <kbd>H</kbd> or <kbd>?</kbd> Controls Guide
           </p>
           <div class="modal-actions">
-            <button id="btn-close-controls" class="primary-btn">✅ Got It — Back to Game [Esc / H]</button>
+            <button id="btn-close-controls" class="primary-btn">✅ Got It — Back to Game<span class="kb-hint"> [Esc / H]</span></button>
           </div>
         </div>
       </div>
@@ -183,7 +199,7 @@
           <div id="gameover-scoreline" class="score-big">0 — 0</div>
           <p id="gameover-meta" class="subtitle"></p>
           <div class="modal-actions">
-            <button id="btn-play-again" class="primary-btn">🔄 Play Another Game [Space]</button>
+            <button id="btn-play-again" class="primary-btn">🔄 Play Another Game<span class="kb-hint"> [Space]</span></button>
             <a href="roster-editor.html" class="secondary-btn">🧢 Tweak Roster</a>
           </div>
         </div>
@@ -192,8 +208,18 @@
       <!-- Batter Ready Prompt (Pitcher waits until batter clicks/taps READY or presses Space/R) -->
       <div id="batter-ready-bar" hidden>
         <button id="btn-batter-ready" type="button" class="ready-btn">
-          ✋ READY — PITCH IT! <span class="ready-key">[SPACE]</span>
+          ✋ READY — PITCH IT! <span class="ready-key kb-hint">[SPACE]</span>
         </button>
+      </div>
+
+      <!-- Mobile Context-Aware Action Pills (Shown on touch when virtual gamepad is hidden) -->
+      <div id="mobile-context-bar" hidden>
+        <button id="mob-btn-shift" type="button" class="mob-ctx-btn mob-shift-btn" hidden>🛡️ SHIFT: STD</button>
+        <div class="mob-center-pills">
+          <button id="mob-btn-back" type="button" class="mob-ctx-btn mob-back-btn" hidden>⏪ BACK!</button>
+          <button id="mob-btn-send" type="button" class="mob-ctx-btn mob-send-btn" hidden>🏃 SEND 'EM!</button>
+          <button id="mob-btn-peg" type="button" class="mob-ctx-btn mob-peg-btn" hidden>🎯 PEG 'EM!</button>
+        </div>
       </div>
 
       <!-- Touchscreen Virtual Controls Overlay -->

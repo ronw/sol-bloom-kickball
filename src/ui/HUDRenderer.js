@@ -378,13 +378,15 @@ export function renderWorldTacticalOverlays(ctx, engine) {
         ctx.strokeText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
         ctx.fillText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
       } else if (state === 'PLAYER_PITCH_AIM') {
-        ctx.font = '800 13.5px system-ui, sans-serif';
+        const isTouch = engine.input.activeInputDevice === 'touch' || engine.input.isTouchDevice;
+        const prompt = isTouch ? 'DRAG BACK ANYWHERE TO PITCH!' : 'PULL BACK & RELEASE TO PITCH!';
+        ctx.font = '800 14.5px system-ui, sans-serif';
         ctx.fillStyle = '#bae6fd';
         ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3.4;
+        ctx.lineWidth = 3.6;
         ctx.textAlign = 'center';
-        ctx.strokeText('PULL BACK & RELEASE TO PITCH!', MOUND.x, MOUND.y - 104);
-        ctx.fillText('PULL BACK & RELEASE TO PITCH!', MOUND.x, MOUND.y - 104);
+        ctx.strokeText(prompt, MOUND.x, MOUND.y - 104);
+        ctx.fillText(prompt, MOUND.x, MOUND.y - 104);
       }
     }
 
@@ -450,13 +452,15 @@ export function renderWorldTacticalOverlays(ctx, engine) {
       ctx.beginPath();
       ctx.roundRect(mx, my, mw * strainRatio, mh, 4);
       ctx.fill();
-      ctx.font = '800 12.5px system-ui, sans-serif';
+      const isTouch = engine.input.activeInputDevice === 'touch' || engine.input.isTouchDevice;
+      const spinText = isTouch ? '◀ SWIPE ▶ CURVE SPIN (DON\'T OVER-SPIN!)' : '← / → CURVE SPIN (DON\'T OVER-SPIN!)';
+      ctx.font = '800 13.5px system-ui, sans-serif';
       ctx.fillStyle = '#67e8f9';
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.textAlign = 'center';
-      ctx.strokeText('← / → CURVE SPIN (DON\'T OVER-SPIN!)', MOUND.x, my - 7);
-      ctx.fillText('← / → CURVE SPIN (DON\'T OVER-SPIN!)', MOUND.x, my - 7);
+      ctx.strokeText(spinText, MOUND.x, my - 7);
+      ctx.fillText(spinText, MOUND.x, my - 7);
     }
 
     ctx.restore();
@@ -469,14 +473,23 @@ export function renderWorldTacticalOverlays(ctx, engine) {
  */
 export function renderScreenHUD(ctx, engine) {
   const { teams, inning, half, balls, strikes, fouls, outs, maxOutsPerHalf, lighting, state } = engine;
+  const isCompact = engine.isCompactScreen();
+  const isTouch = engine.input.activeInputDevice === 'touch' || engine.input.isTouchDevice;
+  const hudScale = isCompact ? 1.24 : 1.0;
 
   ctx.save();
+  engine._shiftPillRect = null;
 
-  // --- 1. TOP-LEFT SCOREBUG ---
+  // --- 1. TOP-LEFT SCOREBUG (+ Scaled for Phone Readability!) ---
   const sbX = 22;
   const sbY = 18;
   const sbW = 588;
   const sbH = 112;
+
+  ctx.save();
+  ctx.translate(sbX, sbY);
+  ctx.scale(hudScale, hudScale);
+  ctx.translate(-sbX, -sbY);
 
   ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
   ctx.beginPath();
@@ -616,11 +629,11 @@ export function renderScreenHUD(ctx, engine) {
     ctx.font = 'italic 13.5px system-ui, sans-serif';
     const wQuote = ctx.measureText(quoteLine).width;
 
-    const portW = 88;
-    const portH = 92;
+    const portW = isCompact ? 76 : 88;
+    const portH = isCompact ? 76 : 92;
     const textXOff = 14 + portW + 14;
-    const cardW = Math.min(588, Math.max(460, textXOff + Math.max(wName + 90, wMeta, wScout, wQuote) + 18));
-    const cardH = 114;
+    const cardW = Math.min(588, Math.max(460, textXOff + Math.max(wName + 90, wMeta, wScout, isCompact ? 0 : wQuote) + 18));
+    const cardH = isCompact ? 94 : 114;
     const cardX = sbX;
     const cardY = clockY + 42;
 
@@ -636,7 +649,7 @@ export function renderScreenHUD(ctx, engine) {
     // Live zoomed-in portrait using the exact same drawCharacter sprite!
     drawCharacterPortrait(ctx, {
       x: cardX + 12,
-      y: cardY + 11,
+      y: cardY + (cardH - portH) * 0.5,
       w: portW,
       h: portH,
       radius: 10,
@@ -655,31 +668,31 @@ export function renderScreenHUD(ctx, engine) {
     ctx.textAlign = 'left';
     ctx.font = '800 11.5px system-ui, sans-serif';
     ctx.fillStyle = teamColor;
-    ctx.fillText(engine.isUserTeamBatting() ? 'NOW KICKING' : 'OPPONENT AT BAT', tx, cardY + 22);
+    ctx.fillText(engine.isUserTeamBatting() ? 'NOW KICKING' : 'OPPONENT AT BAT', tx, cardY + 21);
 
     // Name & Nickname
     ctx.font = '900 19px system-ui, sans-serif';
     ctx.fillStyle = '#fde047';
-    ctx.fillText(nameLine, tx, cardY + 43, maxTextW);
+    ctx.fillText(nameLine, tx, cardY + 42, maxTextW);
 
     // Stats & Age
-    ctx.font = '700 13.5px system-ui, sans-serif';
+    ctx.font = '700 14px system-ui, sans-serif';
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(metaLine, tx, cardY + 63, maxTextW);
+    ctx.fillText(metaLine, tx, cardY + 62, maxTextW);
 
     // Inside-joke quirk or Scouting Tell
     ctx.font = '700 13.5px system-ui, sans-serif';
     ctx.fillStyle = !engine.isUserTeamBatting() ? '#7dd3fc' : '#93c5fd';
-    ctx.fillText(scouting || '', tx, cardY + 82, maxTextW);
+    ctx.fillText(scouting || '', tx, cardY + 81, maxTextW);
 
-    // Favorite Playground Quote
-    if (quoteLine) {
+    // Favorite Playground Quote (desktop only to keep phone view clean & readable)
+    if (quoteLine && !isCompact) {
       ctx.font = 'italic 13px system-ui, sans-serif';
       ctx.fillStyle = '#cbd5e1';
       ctx.fillText(quoteLine, tx, cardY + 101, maxTextW);
     }
 
-    // Pitcher Portrait + Stamina + Defensive Shift mini-bar when User is Pitching!
+    // Pitcher Portrait + Stamina + Tappable Defensive Shift mini-bar when User is Pitching!
     if (!engine.isUserTeamBatting()) {
       const pKid = engine.getActivePitcher();
       const stam = Math.round(engine.getPitcherStamina());
@@ -728,47 +741,85 @@ export function renderScreenHUD(ctx, engine) {
       ctx.roundRect(barX, py + 17, 92 * (stam / 100), 12, 6);
       ctx.fill();
 
-      ctx.font = '800 14px system-ui, sans-serif';
+      // Tappable Shift pill button
+      const pillX = barX + 102;
+      const pillY = py + 7;
+      const pillW = pw - (pillX - cardX) - 8;
+      const pillH = 32;
+      ctx.fillStyle = 'rgba(30, 58, 138, 0.72)';
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, pillH, 9);
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = '800 13.5px system-ui, sans-serif';
       ctx.fillStyle = '#fde047';
-      ctx.fillText(`[Q/E] SHIFT: ${shift.label}`, barX + 106, py + 28);
+      ctx.textAlign = 'center';
+      const shiftText = isTouch ? `🛡️ SHIFT: ${shift.label}` : `[Q/E] SHIFT: ${shift.label}`;
+      ctx.fillText(shiftText, pillX + pillW * 0.5, py + 28, pillW - 10);
+      ctx.textAlign = 'left';
+
+      // Store screen-space (1920x1080) bounding box for exact tap hit-testing!
+      engine._shiftPillRect = {
+        x: sbX + (pillX - sbX) * hudScale,
+        y: sbY + (pillY - sbY) * hudScale,
+        w: pillW * hudScale,
+        h: pillH * hudScale
+      };
     }
   }
 
-  // --- 3. PLAYER PITCH SELECTOR CARDS ---
+  ctx.restore(); // End top-left HUD scale transform
+
+  // --- 3. PLAYER PITCH SELECTOR CARDS (Larger & Thumb-Friendly on Mobile!) ---
   if (!engine.isUserTeamBatting() && (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER')) {
-    const { cardW, cardH, gap, totalW, bottomMargin } = PITCH_BAR_LAYOUT;
+    const layout = engine.getPitchBarLayout();
+    const { cardW, cardH, gap, totalW, bottomMargin, compact } = layout;
     const barX = (LOGICAL_WIDTH - totalW) * 0.5;
     const barY = LOGICAL_HEIGHT - cardH - bottomMargin;
 
     PITCH_TYPES.forEach((pt, idx) => {
       const px = barX + idx * (cardW + gap);
       const selected = engine.pitchUI.typeIndex === idx;
-      ctx.fillStyle = selected ? '#0284c7' : 'rgba(15, 23, 42, 0.90)';
+      ctx.fillStyle = selected ? '#0284c7' : 'rgba(15, 23, 42, 0.92)';
       ctx.beginPath();
-      ctx.roundRect(px, barY, cardW, cardH, 12);
+      ctx.roundRect(px, barY, cardW, cardH, compact ? 16 : 12);
       ctx.fill();
-      ctx.lineWidth = selected ? 2.8 : 1.5;
-      ctx.strokeStyle = selected ? '#fde047' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = selected ? (compact ? 4 : 2.8) : 1.8;
+      ctx.strokeStyle = selected ? '#fde047' : 'rgba(255,255,255,0.28)';
       ctx.stroke();
 
-      ctx.font = '800 16px system-ui, sans-serif';
+      const cleanLabel = isTouch ? pt.label.replace(/^\[\d\]\s*/, '') : pt.label;
+      ctx.font = compact ? '900 24px system-ui, sans-serif' : '800 16px system-ui, sans-serif';
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
-      ctx.fillText(pt.label, px + cardW * 0.5, barY + 23);
+      ctx.fillText(cleanLabel, px + cardW * 0.5, barY + (compact ? 36 : 23));
 
-      ctx.font = '700 13.5px system-ui, sans-serif';
+      ctx.font = compact ? '700 17.5px system-ui, sans-serif' : '700 13.5px system-ui, sans-serif';
       ctx.fillStyle = pt.id === 'bouncy' ? '#fdba74' : '#bae6fd';
-      ctx.fillText(pt.id === 'bouncy' ? 'Bait Pitch (Ball)' : 'Smooth Strike', px + cardW * 0.5, barY + 44);
+      ctx.fillText(pt.id === 'bouncy' ? 'Bait Pitch (Ball)' : 'Smooth Strike', px + cardW * 0.5, barY + (compact ? 68 : 44));
     });
   }
 
   // --- 4. PULSING 1-BUTTON CAPTAIN GAMBLE PROMPT ("SEND 'EM!" / "PEG 'EM!") ---
-  if (state === 'BALL_IN_PLAY' && !engine.isPausedWaterBreak) {
+  // On touch without virtual gamepad, the crisp DOM mobile-context-bar renders the tap buttons instead!
+  const usingDomMobileCtx = isTouch && !engine.input.showTouchControls;
+  if (state === 'BALL_IN_PLAY' && !engine.isPausedWaterBreak && !usingDomMobileCtx) {
     let gamble = null;
     if (engine.canCallSendEm()) {
-      gamble = { text: '🏃 [SPACE / CLICK]  SEND \'EM! — STRETCH FOR EXTRA BASE!', bg: '#15803d', border: '#86efac' };
+      gamble = {
+        text: isTouch ? '🏃 TAP TO SEND \'EM! — EXTRA BASE!' : '🏃 [SPACE / CLICK]  SEND \'EM! — STRETCH FOR EXTRA BASE!',
+        bg: '#15803d',
+        border: '#86efac'
+      };
     } else if (engine.pegWindowActive) {
-      gamble = { text: '🎯 [SPACE / CLICK]  PEG \'EM! — THROW AT RUNNER!', bg: '#b91c1c', border: '#fde047' };
+      gamble = {
+        text: isTouch ? '🎯 TAP TO PEG \'EM! — THROW AT RUNNER!' : '🎯 [SPACE / CLICK]  PEG \'EM! — THROW AT RUNNER!',
+        bg: '#b91c1c',
+        border: '#fde047'
+      };
     }
     if (gamble) {
       const pulse = 1 + 0.04 * Math.sin(engine.animTime * 14);
@@ -792,8 +843,8 @@ export function renderScreenHUD(ctx, engine) {
     }
   }
 
-  // --- 5. BOTTOM-LEFT LIVE TEAM CAPTAIN CONTROLS CARD ---
-  if (!engine.input.showTouchControls && state !== 'TITLE' && state !== 'ODDS_EVENS' && state !== 'GAME_OVER') {
+  // --- 5. BOTTOM-LEFT LIVE TEAM CAPTAIN CONTROLS CARD (Desktop / Gamepad only) ---
+  if (!engine.input.showTouchControls && !isTouch && state !== 'TITLE' && state !== 'ODDS_EVENS' && state !== 'GAME_OVER') {
     renderLiveControlsCard(ctx, engine);
   }
 

@@ -133,8 +133,9 @@ export class SlingshotKickStrategy {
       const dx = (drag.currNorm.x - drag.startNorm.x) * 1920;
       const dy = (drag.currNorm.y - drag.startNorm.y) * 1080;
       const pullDist = Math.hypot(dx, dy);
-      const maxPull = 225;
-      const minPull = 24;
+      const isTouch = drag.pointerType === 'touch';
+      const maxPull = isTouch ? 172 : 225;
+      const minPull = isTouch ? 20 : 24;
 
       this.dragStartNorm = drag.startNorm;
       this.dragCurrNorm = drag.currNorm;
@@ -263,16 +264,20 @@ export class PureTimingStrategy {
       this.aimBias = Math.max(-1.05, Math.min(1.05, this.aimBias + inputFrame.moveX * 1.9 * dt));
     }
 
-    // Discrete Kick Style cycling with W/S or Up/Down
+    // Discrete Kick Style cycling with W/S, Up/Down, or B button
     const stepY = inputFrame.moveY < -0.45 ? 1 : inputFrame.moveY > 0.45 ? -1 : 0;
     if (stepY !== 0 && stepY !== this.prevStepY) {
       this.styleIndex = Math.max(0, Math.min(KICK_STYLES.length - 1, this.styleIndex + stepY));
     }
     this.prevStepY = stepY;
+    if (inputFrame.justPressedB) {
+      this.styleIndex = (this.styleIndex + 1) % KICK_STYLES.length;
+    }
 
     if (!pitchInFlight) return { kickTriggered: false };
 
-    if (inputFrame.justPressedA) {
+    const tapKick = inputFrame.canvasTap?.pointerType === 'touch';
+    if (inputFrame.justPressedA || tapKick) {
       const style = KICK_STYLES[this.styleIndex];
       return {
         kickTriggered: true,
@@ -331,7 +336,8 @@ export class SweetSpotReticleStrategy {
 
     if (!pitchInFlight) return { kickTriggered: false };
 
-    if (inputFrame.justPressedA) {
+    const tapKick = inputFrame.canvasTap?.pointerType === 'touch';
+    if (inputFrame.justPressedA || tapKick) {
       const dx = (this.reticleX - BASES.home.x) / 44;
       const dy = (this.reticleY - BASES.home.y) / 44;
       return {
@@ -400,9 +406,11 @@ export class RunUpTwoTapStrategy {
       return { kickTriggered: false, checkedKick: true };
     }
 
+    const tapAction = inputFrame.justPressedA || (inputFrame.canvasTap?.pointerType === 'touch');
+
     if (this.runUpActive) {
       this.runUpProgress = Math.min(1.25, this.runUpProgress + 2.35 * dt);
-      if (inputFrame.justPressedA) {
+      if (tapAction) {
         // Momentum bonus peaks around runUpProgress 0.65 .. 1.05!
         const distFromIdeal = Math.abs(this.runUpProgress - 0.88);
         const runUpPower = Math.max(0.45, 1.08 - distFromIdeal * 0.85);
@@ -416,7 +424,7 @@ export class RunUpTwoTapStrategy {
           strength: runUpPower
         };
       }
-    } else if (inputFrame.justPressedA) {
+    } else if (tapAction) {
       // Tap 1: Begin 2-step kickball run-up!
       this.runUpActive = true;
       this.runUpProgress = 0.05;

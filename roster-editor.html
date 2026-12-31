@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
   <title>Sol Bloom Kickball — Roster Preview &amp; Character Editor</title>
   <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="apple-touch-icon" href="assets/logo.png" />
   <style>
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -170,12 +172,13 @@
       color: #f8fafc;
       border: 1px solid #475569;
       border-radius: 8px;
-      padding: 8px 11px;
-      font-size: 15px;
+      padding: 10px 12px;
+      font-size: 16px;
+      min-height: 44px;
     }
     input[type="color"] {
       width: 100%;
-      height: 36px;
+      height: 44px;
       border: 1px solid #475569;
       border-radius: 8px;
       background: #0f172a;
@@ -183,6 +186,7 @@
     }
     input[type="range"] {
       width: 100%;
+      min-height: 36px;
       accent-color: #fde047;
     }
     h3 {
@@ -197,8 +201,8 @@
     h3:first-child { margin-top: 0; }
     #toast {
       position: fixed;
-      bottom: 18px;
-      right: 18px;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      right: max(18px, env(safe-area-inset-right));
       background: #16a34a;
       color: #fff;
       font-weight: 800;
@@ -206,6 +210,65 @@
       border-radius: 10px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.45);
       display: none;
+    }
+
+    @media (max-width: 768px) {
+      header {
+        padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+        gap: 10px;
+      }
+      header h1 {
+        font-size: 16.5px;
+        gap: 8px;
+      }
+      .header-logo {
+        height: 36px;
+      }
+      .header-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      button, .back-link {
+        min-height: 44px;
+        justify-content: center;
+        font-size: 13.5px;
+        padding: 9px 10px;
+      }
+      main {
+        padding: 12px max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+        gap: 12px;
+      }
+      .panel {
+        padding: 13px;
+      }
+      .roster-list {
+        flex-direction: row;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 6px;
+        gap: 8px;
+      }
+      .roster-item {
+        flex: 0 0 auto;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        min-width: 132px;
+        padding: 9px 12px;
+      }
+      #preview-canvas {
+        height: 230px;
+      }
+      .anim-pill {
+        min-height: 38px;
+        padding: 7px 12px;
+      }
+      .form-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
     }
   </style>
 </head>
