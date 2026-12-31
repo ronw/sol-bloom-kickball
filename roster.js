@@ -10,6 +10,14 @@
  * - glasses: 'none' | 'round' | 'square' | 'sport'
  * - topStyle: 'tee' | 'hoodie' | 'striped' | 'ringer' | 'jersey' | 'graphicTee' | 'buttonShirt'
  * - bottomStyle: 'shorts' | 'joggers' | 'athleticSkirt' | 'cargoShorts' | 'jeans'
+ * - build: 'athletic' | 'tall' | 'compact' | 'stocky' | 'adult'
+ * - headShape: 'round' | 'oval' | 'square' | 'heart' | 'wide'
+ * - expression: 'grin' | 'confident' | 'smirk' | 'focused' | 'cheerful' | 'coach'
+ * - prop: 'none' | 'headphones' | 'cheekBandage' | 'kneeBandage' | 'wristbands' | 'scrunchies' | 'backpack' | 'fannyPack' | 'cape' | 'clipboard' | 'chain' | 'watch'
+ * - emblem: 'none' | 'star' | 'bolt' | 'target' | 'heart' | 'pizza' | 'crown'
+ * - jerseyNum: optional short string (e.g. '1', '10', '99') shown on jersey tops
+ * - freckles: true | false
+ * - stripedSocks: true | false
  *
  * Stats are on a 1–10 scale:
  * - kickPower: Exit velocity & max distance (can they reach the basketball courts or outer fence?)
@@ -38,7 +46,11 @@ export const COACH_CONFIG = {
     bottomColor: '#315785',   // Blue jeans
     socksColor: '#e5e7eb',
     shoeColor: '#2b2d30',
-    hasWhistle: true
+    hasWhistle: true,
+    build: 'adult',
+    headShape: 'square',
+    expression: 'coach',
+    prop: 'clipboard'
   },
   // Synthesized Coach voice clips (can be replaced anytime with custom .mp3/.wav recordings!)
   voiceClips: {
@@ -128,7 +140,13 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#1e293b',
       socksColor: '#ffffff',
-      shoeColor: '#e11d48'
+      shoeColor: '#e11d48',
+      build: 'tall',
+      headShape: 'oval',
+      expression: 'confident',
+      jerseyNum: '1',
+      prop: 'wristbands',
+      stripedSocks: true
     },
     stats: { kickPower: 9, contact: 7, speed: 8, arm: 8, pitching: 6 },
     quirk: 'Basketball-Court Bomber',
@@ -155,7 +173,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'cargoShorts',
       bottomColor: '#64748b',
       socksColor: '#dbeafe',
-      shoeColor: '#1d4ed8'
+      shoeColor: '#1d4ed8',
+      build: 'athletic',
+      headShape: 'round',
+      expression: 'smirk',
+      prop: 'headphones',
+      freckles: true
     },
     stats: { kickPower: 6, contact: 8, speed: 7, arm: 7, pitching: 10 },
     quirk: 'Smooth-Roll Curve Ace',
@@ -181,7 +204,14 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#15803d',
       socksColor: '#fef9c3',
-      shoeColor: '#16a34a'
+      shoeColor: '#16a34a',
+      build: 'compact',
+      headShape: 'heart',
+      expression: 'grin',
+      emblem: 'bolt',
+      prop: 'scrunchies',
+      freckles: true,
+      stripedSocks: true
     },
     stats: { kickPower: 6, contact: 9, speed: 10, arm: 6, pitching: 7 },
     quirk: 'Blue-Track Blur',
@@ -207,7 +237,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'joggers',
       bottomColor: '#27272a',
       socksColor: '#ffffff',
-      shoeColor: '#f97316'
+      shoeColor: '#f97316',
+      build: 'tall',
+      headShape: 'square',
+      expression: 'confident',
+      emblem: 'bolt',
+      prop: 'chain'
     },
     stats: { kickPower: 10, contact: 6, speed: 7, arm: 9, pitching: 6 },
     quirk: 'Fence-Gap Hunter',
@@ -234,7 +269,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#312e81',
       socksColor: '#ede9fe',
-      shoeColor: '#7c3aed'
+      shoeColor: '#7c3aed',
+      build: 'athletic',
+      headShape: 'heart',
+      expression: 'focused',
+      prop: 'kneeBandage',
+      stripedSocks: true
     },
     stats: { kickPower: 6, contact: 10, speed: 7, arm: 8, pitching: 8 },
     quirk: 'Never Kicks a Bouncy',
@@ -260,7 +300,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#1e293b',
       socksColor: '#99f6e4',
-      shoeColor: '#0d9488'
+      shoeColor: '#0d9488',
+      build: 'athletic',
+      headShape: 'square',
+      expression: 'focused',
+      emblem: 'star',
+      prop: 'watch'
     },
     stats: { kickPower: 7, contact: 8, speed: 9, arm: 9, pitching: 7 },
     quirk: 'LF/SS Hybrid Captain',
@@ -286,7 +331,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'athleticSkirt',
       bottomColor: '#1f2937',
       socksColor: '#fce7f3',
-      shoeColor: '#db2777'
+      shoeColor: '#db2777',
+      build: 'athletic',
+      headShape: 'heart',
+      expression: 'smirk',
+      prop: 'scrunchies',
+      stripedSocks: true
     },
     stats: { kickPower: 7, contact: 8, speed: 8, arm: 7, pitching: 7 },
     quirk: 'Chain-Link Carom Specialist',
@@ -313,7 +363,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'cargoShorts',
       bottomColor: '#475569',
       socksColor: '#ffffff',
-      shoeColor: '#0284c7'
+      shoeColor: '#0284c7',
+      build: 'compact',
+      headShape: 'oval',
+      expression: 'focused',
+      prop: 'backpack',
+      freckles: true
     },
     stats: { kickPower: 5, contact: 9, speed: 7, arm: 6, pitching: 9 },
     quirk: 'Pinpoint Placement Kicker',
@@ -339,7 +394,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'joggers',
       bottomColor: '#1e293b',
       socksColor: '#fef08a',
-      shoeColor: '#ca8a04'
+      shoeColor: '#ca8a04',
+      build: 'athletic',
+      headShape: 'oval',
+      expression: 'confident',
+      emblem: 'target',
+      prop: 'scrunchies'
     },
     stats: { kickPower: 8, contact: 7, speed: 8, arm: 10, pitching: 7 },
     quirk: 'Below-the-Waist Peg Master',
@@ -365,7 +425,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#374151',
       socksColor: '#fee2e2',
-      shoeColor: '#dc2626'
+      shoeColor: '#dc2626',
+      build: 'compact',
+      headShape: 'wide',
+      expression: 'grin',
+      prop: 'cheekBandage',
+      freckles: true
     },
     stats: { kickPower: 6, contact: 8, speed: 9, arm: 6, pitching: 6 },
     quirk: 'Sneaky Opposite-Field Line Drives',
@@ -391,7 +456,13 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#1e1b4b',
       socksColor: '#e0e7ff',
-      shoeColor: '#4f46e5'
+      shoeColor: '#4f46e5',
+      build: 'tall',
+      headShape: 'oval',
+      expression: 'confident',
+      jerseyNum: '23',
+      prop: 'wristbands',
+      stripedSocks: true
     },
     stats: { kickPower: 9, contact: 8, speed: 7, arm: 8, pitching: 7 },
     quirk: 'High-Arc Hoop Shooter',
@@ -418,7 +489,11 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'cargoShorts',
       bottomColor: '#1e293b',
       socksColor: '#f1f5f9',
-      shoeColor: '#334155'
+      shoeColor: '#334155',
+      build: 'stocky',
+      headShape: 'square',
+      expression: 'focused',
+      prop: 'kneeBandage'
     },
     stats: { kickPower: 8, contact: 7, speed: 6, arm: 9, pitching: 8 },
     quirk: 'All-Star Home-Plate Catcher',
@@ -445,7 +520,13 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#334155',
       socksColor: '#ffe4e6',
-      shoeColor: '#e11d48'
+      shoeColor: '#e11d48',
+      build: 'compact',
+      headShape: 'round',
+      expression: 'grin',
+      emblem: 'heart',
+      prop: 'cape',
+      freckles: true
     },
     stats: { kickPower: 5, contact: 9, speed: 9, arm: 6, pitching: 7 },
     quirk: '4-Square Chalk Dodger',
@@ -471,7 +552,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'joggers',
       bottomColor: '#18181b',
       socksColor: '#dcfce7',
-      shoeColor: '#16a34a'
+      shoeColor: '#16a34a',
+      build: 'tall',
+      headShape: 'oval',
+      expression: 'smirk',
+      emblem: 'bolt',
+      prop: 'headphones'
     },
     stats: { kickPower: 7, contact: 7, speed: 10, arm: 7, pitching: 6 },
     quirk: 'Diving Outfield Acrobat',
@@ -497,7 +583,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#1e3a8a',
       socksColor: '#fef3c7',
-      shoeColor: '#d97706'
+      shoeColor: '#d97706',
+      build: 'athletic',
+      headShape: 'wide',
+      expression: 'confident',
+      emblem: 'pizza',
+      prop: 'fannyPack'
     },
     stats: { kickPower: 8, contact: 8, speed: 7, arm: 7, pitching: 8 },
     quirk: 'Streetlight Walk-Off Hero',
@@ -523,7 +614,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'athleticSkirt',
       bottomColor: '#0f172a',
       socksColor: '#cffafe',
-      shoeColor: '#0891b2'
+      shoeColor: '#0891b2',
+      build: 'compact',
+      headShape: 'heart',
+      expression: 'cheerful',
+      prop: 'cheekBandage',
+      stripedSocks: true
     },
     stats: { kickPower: 6, contact: 8, speed: 8, arm: 7, pitching: 9 },
     quirk: 'Changeup Whisperer',
@@ -550,7 +646,12 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#0f172a',
       socksColor: '#bae6fd',
-      shoeColor: '#0284c7'
+      shoeColor: '#0284c7',
+      build: 'stocky',
+      headShape: 'square',
+      expression: 'confident',
+      jerseyNum: '99',
+      prop: 'chain'
     },
     stats: { kickPower: 10, contact: 7, speed: 8, arm: 8, pitching: 5 },
     quirk: 'Right-Field Porch Crusher',
@@ -576,7 +677,11 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'joggers',
       bottomColor: '#1f2937',
       socksColor: '#ffffff',
-      shoeColor: '#059669'
+      shoeColor: '#059669',
+      build: 'athletic',
+      headShape: 'round',
+      expression: 'grin',
+      prop: 'watch'
     },
     stats: { kickPower: 7, contact: 9, speed: 8, arm: 8, pitching: 8 },
     quirk: 'Five-Tool Playground Regular',
@@ -603,7 +708,13 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'cargoShorts',
       bottomColor: '#3f3f46',
       socksColor: '#ecfccb',
-      shoeColor: '#65a30d'
+      shoeColor: '#65a30d',
+      build: 'compact',
+      headShape: 'wide',
+      expression: 'grin',
+      emblem: 'star',
+      prop: 'backpack',
+      freckles: true
     },
     stats: { kickPower: 6, contact: 8, speed: 9, arm: 7, pitching: 6 },
     quirk: 'Late-Arrival Sparkplug',
@@ -630,7 +741,13 @@ export const DEFAULT_KIDS_ROSTER = [
       bottomStyle: 'shorts',
       bottomColor: '#1e1b4b',
       socksColor: '#f3e8ff',
-      shoeColor: '#9333ea'
+      shoeColor: '#9333ea',
+      build: 'tall',
+      headShape: 'heart',
+      expression: 'smirk',
+      emblem: 'crown',
+      prop: 'fannyPack',
+      stripedSocks: true
     },
     stats: { kickPower: 8, contact: 9, speed: 7, arm: 9, pitching: 8 },
     quirk: 'Line-Drive Gap Splitter',
@@ -655,6 +772,13 @@ export function loadActiveRoster() {
             if (v) mergedClips[k] = v;
           }
         }
+        const defaultById = new Map(DEFAULT_KIDS_ROSTER.map((k) => [k.id, k]));
+        const mergedKids = parsed.kids.map((kid) => {
+          const def = defaultById.get(kid.id);
+          return def
+            ? { ...kid, appearance: { ...def.appearance, ...(kid.appearance || {}) } }
+            : kid;
+        });
         return {
           coach: {
             ...COACH_CONFIG,
@@ -662,7 +786,7 @@ export function loadActiveRoster() {
             appearance: { ...COACH_CONFIG.appearance, ...(parsed.coach?.appearance || {}) },
             voiceClips: mergedClips
           },
-          kids: parsed.kids
+          kids: mergedKids
         };
       }
     }

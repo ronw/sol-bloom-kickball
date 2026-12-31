@@ -26,6 +26,11 @@ const HATS = ['none', 'capForward', 'capBackward', 'beanie', 'headband', 'bucket
 const GLASSES = ['none', 'round', 'square', 'sport'];
 const TOP_STYLES = ['tee', 'hoodie', 'striped', 'ringer', 'jersey', 'graphicTee', 'buttonShirt'];
 const BOTTOM_STYLES = ['shorts', 'cargoShorts', 'joggers', 'athleticSkirt', 'jeans'];
+const BUILDS = ['athletic', 'tall', 'compact', 'stocky', 'adult'];
+const HEAD_SHAPES = ['round', 'oval', 'square', 'heart', 'wide'];
+const EXPRESSIONS = ['grin', 'confident', 'smirk', 'focused', 'cheerful', 'coach'];
+const PROPS = ['none', 'headphones', 'cheekBandage', 'kneeBandage', 'wristbands', 'scrunchies', 'backpack', 'fannyPack', 'cape', 'clipboard', 'chain', 'watch'];
+const EMBLEMS = ['none', 'star', 'bolt', 'target', 'heart', 'pizza', 'crown'];
 
 let state = loadActiveRoster();
 let selectedKey = 'coach'; // 'coach' or index 0..N
@@ -220,6 +225,54 @@ function renderInspector() {
         <label>Sneakers Color</label>
         <input type="color" data-app="shoeColor" value="${toHex(app.shoeColor, '#dc2626')}" />
       </div>
+      <div class="field">
+        <label>Body Build</label>
+        <select data-app="build">
+          ${BUILDS.map((s) => `<option value="${s}" ${(app.build || (isCoach ? 'adult' : 'athletic')) === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Head Shape</label>
+        <select data-app="headShape">
+          ${HEAD_SHAPES.map((s) => `<option value="${s}" ${(app.headShape || (isCoach ? 'square' : 'round')) === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Facial Expression</label>
+        <select data-app="expression">
+          ${EXPRESSIONS.map((s) => `<option value="${s}" ${(app.expression || (isCoach ? 'coach' : 'grin')) === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Signature Prop</label>
+        <select data-app="prop">
+          ${PROPS.map((s) => `<option value="${s}" ${(app.prop || 'none') === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Shirt Emblem</label>
+        <select data-app="emblem">
+          ${EMBLEMS.map((s) => `<option value="${s}" ${(app.emblem || 'none') === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label>Jersey Number (for jersey top)</label>
+        <input type="text" maxlength="3" placeholder="e.g. 1, 10, 99" data-app="jerseyNum" value="${escapeAttr(app.jerseyNum || '')}" />
+      </div>
+      <div class="field">
+        <label>Freckles</label>
+        <select data-app-bool="freckles">
+          <option value="false" ${!app.freckles ? 'selected' : ''}>No</option>
+          <option value="true" ${app.freckles ? 'selected' : ''}>Yes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Striped Knee Socks</label>
+        <select data-app-bool="stripedSocks">
+          <option value="false" ${!app.stripedSocks ? 'selected' : ''}>No</option>
+          <option value="true" ${app.stripedSocks ? 'selected' : ''}>Yes</option>
+        </select>
+      </div>
     </div>`;
 
   if (!isCoach) {
@@ -296,6 +349,13 @@ function renderInspector() {
     });
   });
 
+  inspectorEl.querySelectorAll('[data-app-bool]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const k = el.getAttribute('data-app-bool');
+      app[k] = el.value === 'true';
+    });
+  });
+
   inspectorEl.querySelectorAll('[data-stat]').forEach((el) => {
     el.addEventListener('input', () => {
       const k = el.getAttribute('data-stat');
@@ -329,7 +389,15 @@ document.getElementById('btn-add-kid').addEventListener('click', () => {
       bottomStyle: 'shorts',
       bottomColor: '#1e293b',
       socksColor: '#ffffff',
-      shoeColor: '#e11d48'
+      shoeColor: '#e11d48',
+      build: 'athletic',
+      headShape: 'round',
+      expression: 'grin',
+      prop: 'none',
+      emblem: 'star',
+      jerseyNum: '',
+      freckles: false,
+      stripedSocks: false
     },
     stats: { kickPower: 7, contact: 7, speed: 7, arm: 7, pitching: 7 },
     quirk: 'Playground Regular',
@@ -403,8 +471,8 @@ function previewLoop(now) {
 
   drawCharacter(pCtx, {
     x: 160,
-    y: 234,
-    scale: 2.22 * ageScale,
+    y: 244,
+    scale: 1.75 * ageScale,
     kind: isCoach ? 'coach' : 'kid',
     appearance: data.appearance,
     facing: 1,

@@ -12,6 +12,7 @@ import {
   DEFENSIVE_SHIFTS
 } from '../world/PlaygroundMap.js';
 import { TIME_PHASES } from './LightingSystem.js';
+import { drawCharacterPortrait } from '../entities/KidRenderer.js';
 
 export const PITCH_TYPES = [
   { id: 'fast', label: '[1] Smooth Fast', short: 'FAST', desc: 'Crisp smooth strike' },
@@ -596,71 +597,140 @@ export function renderScreenHUD(ctx, engine) {
     ctx.fillText(momentumBadge.text, sbX + clockW + 22, clockY + 22.5);
   }
 
-  // --- 2. CURRENT BATTER + SCOUTING TELL CARD ---
+  // --- 2. CURRENT BATTER BASEBALL CARD (Same Sprite Portrait + Nickname, Quirk & Quote!) ---
   const batter = engine.getCurrentBatter();
   if (batter && state !== 'TITLE' && state !== 'ODDS_EVENS' && state !== 'GAME_OVER') {
+    const battingTeam = teams[engine.getBattingTeamIndex ? engine.getBattingTeamIndex() : (half === 'top' ? engine.awayTeamIndex : engine.homeTeamIndex)];
+    const teamColor = battingTeam?.color || '#38bdf8';
     const scouting = !engine.isUserTeamBatting() ? `🔍 ${engine.getBatterScoutingTell(batter)}` : batter.quirk;
-    const line1 = `AT BAT: ${batter.name} "${batter.nickname}" (Age ${batter.age})`;
-    const line2 = `PWR ${batter.stats.kickPower}  •  CON ${batter.stats.contact}  •  SPD ${batter.stats.speed}  •  ${scouting}`;
-    ctx.font = '800 18px system-ui, sans-serif';
-    const w1 = ctx.measureText(line1).width;
-    ctx.font = '700 15px system-ui, sans-serif';
-    const w2 = ctx.measureText(line2).width;
+    const nameLine = `${batter.name} "${batter.nickname}"`;
+    const metaLine = `Age ${batter.age}  •  PWR ${batter.stats.kickPower}  •  CON ${batter.stats.contact}  •  SPD ${batter.stats.speed}`;
+    const quoteLine = batter.quote ? `"${batter.quote}"` : '';
 
-    const cardW = Math.max(430, w1 + 32, w2 + 32);
-    const cardH = 68;
+    ctx.font = '900 19px system-ui, sans-serif';
+    const wName = ctx.measureText(nameLine).width;
+    ctx.font = '700 14px system-ui, sans-serif';
+    const wMeta = ctx.measureText(metaLine).width;
+    ctx.font = '700 14px system-ui, sans-serif';
+    const wScout = ctx.measureText(scouting || '').width;
+    ctx.font = 'italic 13.5px system-ui, sans-serif';
+    const wQuote = ctx.measureText(quoteLine).width;
+
+    const portW = 88;
+    const portH = 92;
+    const textXOff = 14 + portW + 14;
+    const cardW = Math.min(588, Math.max(460, textXOff + Math.max(wName + 90, wMeta, wScout, wQuote) + 18));
+    const cardH = 114;
     const cardX = sbX;
     const cardY = clockY + 42;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    // Card frame
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.91)';
     ctx.beginPath();
-    ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
     ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = teamColor;
     ctx.stroke();
 
-    ctx.font = '800 18px system-ui, sans-serif';
+    // Live zoomed-in portrait using the exact same drawCharacter sprite!
+    drawCharacterPortrait(ctx, {
+      x: cardX + 12,
+      y: cardY + 11,
+      w: portW,
+      h: portH,
+      radius: 10,
+      kind: 'kid',
+      appearance: batter.appearance,
+      teamColor,
+      anim: engine.batterEntity?.anim === 'kickFollow' ? 'kickFollow' : 'idle',
+      animTime: engine.animTime,
+      facing: 1
+    });
+
+    const tx = cardX + textXOff;
+    const maxTextW = cardW - textXOff - 14;
+
+    // Eyebrow badge
+    ctx.textAlign = 'left';
+    ctx.font = '800 11.5px system-ui, sans-serif';
+    ctx.fillStyle = teamColor;
+    ctx.fillText(engine.isUserTeamBatting() ? 'NOW KICKING' : 'OPPONENT AT BAT', tx, cardY + 22);
+
+    // Name & Nickname
+    ctx.font = '900 19px system-ui, sans-serif';
     ctx.fillStyle = '#fde047';
-    ctx.fillText(line1, cardX + 14, cardY + 26);
+    ctx.fillText(nameLine, tx, cardY + 43, maxTextW);
 
-    ctx.font = '700 15px system-ui, sans-serif';
-    ctx.fillStyle = !engine.isUserTeamBatting() ? '#7dd3fc' : '#e2e8f0';
-    ctx.fillText(line2, cardX + 14, cardY + 51);
+    // Stats & Age
+    ctx.font = '700 13.5px system-ui, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(metaLine, tx, cardY + 63, maxTextW);
 
-    // Pitcher Stamina + Defensive Shift mini-bar when User is Pitching!
+    // Inside-joke quirk or Scouting Tell
+    ctx.font = '700 13.5px system-ui, sans-serif';
+    ctx.fillStyle = !engine.isUserTeamBatting() ? '#7dd3fc' : '#93c5fd';
+    ctx.fillText(scouting || '', tx, cardY + 82, maxTextW);
+
+    // Favorite Playground Quote
+    if (quoteLine) {
+      ctx.font = 'italic 13px system-ui, sans-serif';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(quoteLine, tx, cardY + 101, maxTextW);
+    }
+
+    // Pitcher Portrait + Stamina + Defensive Shift mini-bar when User is Pitching!
     if (!engine.isUserTeamBatting()) {
       const pKid = engine.getActivePitcher();
       const stam = Math.round(engine.getPitcherStamina());
       const shift = DEFENSIVE_SHIFTS[engine.userShiftIndex];
       const py = cardY + cardH + 8;
-      const pw = 455;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      const ph = 46;
+      const pw = Math.max(495, cardW);
+      const pTeamColor = teams[engine.userTeamIndex]?.color || '#38bdf8';
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.90)';
       ctx.beginPath();
-      ctx.roundRect(cardX, py, pw, 36, 10);
+      ctx.roundRect(cardX, py, pw, ph, 11);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.50)';
+      ctx.lineWidth = 1.6;
       ctx.stroke();
+
+      if (pKid) {
+        drawCharacterPortrait(ctx, {
+          x: cardX + 7,
+          y: py + 5,
+          w: 36,
+          h: 36,
+          radius: 7,
+          kind: 'kid',
+          appearance: pKid.appearance,
+          teamColor: pTeamColor,
+          anim: 'idle',
+          animTime: engine.animTime,
+          facing: 1
+        });
+      }
 
       ctx.font = '800 14.5px system-ui, sans-serif';
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(`PITCHER: ${pKid?.name || 'P'}`, cardX + 12, py + 23);
+      ctx.fillText(`PITCHER: ${pKid?.name || 'P'}`, cardX + 52, py + 28);
 
       // Stamina bar
-      const barX = cardX + 150;
+      const barX = cardX + 190;
       ctx.fillStyle = '#334155';
       ctx.beginPath();
-      ctx.roundRect(barX, py + 12, 88, 12, 6);
+      ctx.roundRect(barX, py + 17, 92, 12, 6);
       ctx.fill();
       ctx.fillStyle = stam > 55 ? '#22c55e' : stam > 30 ? '#f59e0b' : '#ef4444';
       ctx.beginPath();
-      ctx.roundRect(barX, py + 12, 88 * (stam / 100), 12, 6);
+      ctx.roundRect(barX, py + 17, 92 * (stam / 100), 12, 6);
       ctx.fill();
 
       ctx.font = '800 14px system-ui, sans-serif';
       ctx.fillStyle = '#fde047';
-      ctx.fillText(`[Q/E] SHIFT: ${shift.label}`, barX + 102, py + 23);
+      ctx.fillText(`[Q/E] SHIFT: ${shift.label}`, barX + 106, py + 28);
     }
   }
 
