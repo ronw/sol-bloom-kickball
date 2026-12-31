@@ -18,6 +18,7 @@ export class InputManager {
     this.prevPause = false;
     this.prevAdv = false;
     this.prevRet = false;
+    this.prevReadyKey = false;
 
     // Touch virtual controls state
     this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -78,6 +79,7 @@ export class InputManager {
       justPressedPause: false,
       justPressedAdvance: false,
       justPressedRetreat: false,
+      justPressedReady: false,
       canvasTap: null, // { screenNormX, screenNormY }
       drag: {
         active: false,
@@ -312,6 +314,7 @@ export class InputManager {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
 
     let downA = this.keys.has('Space') || this.keys.has('Enter') || this.pointer.down || this.touchButtons.a;
+    let downReadyKey = this.keys.has('Space') || this.keys.has('Enter') || this.keys.has('KeyR') || this.touchButtons.a;
     let downB = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('KeyF') || this.pointer.rightDown || this.touchButtons.b;
     let downPitchCycle = this.keys.has('Tab') || this.keys.has('KeyR') || this.touchButtons.pitchNext;
     let downPause = this.keys.has('Escape') || this.keys.has('KeyP');
@@ -340,7 +343,7 @@ export class InputManager {
         my += gy + dpadY;
       }
 
-      if (gp.buttons[0]?.pressed) { downA = true; this.activeInputDevice = 'gamepad'; }
+      if (gp.buttons[0]?.pressed) { downA = true; downReadyKey = true; this.activeInputDevice = 'gamepad'; }
       if (gp.buttons[1]?.pressed) { downB = true; this.activeInputDevice = 'gamepad'; }
       if (gp.buttons[2]?.pressed || gp.buttons[3]?.pressed) { downPitchCycle = true; this.activeInputDevice = 'gamepad'; }
       if (gp.buttons[4]?.pressed) { downRet = true; this.activeInputDevice = 'gamepad'; } // L1
@@ -385,6 +388,7 @@ export class InputManager {
       justPressedPause: downPause && !this.prevPause,
       justPressedAdvance: downAdv && !this.prevAdv,
       justPressedRetreat: downRet && !this.prevRet,
+      justPressedReady: downReadyKey && !this.prevReadyKey,
       canvasTap: this._pendingTap,
       drag: dragSnapshot,
       device: this.activeInputDevice
@@ -396,6 +400,7 @@ export class InputManager {
     this.prevPause = downPause;
     this.prevAdv = downAdv;
     this.prevRet = downRet;
+    this.prevReadyKey = downReadyKey;
     this._pendingTap = null;
     this._pendingDigitPitch = null;
     this._drag.justStarted = false;

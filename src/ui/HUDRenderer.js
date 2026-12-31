@@ -747,9 +747,9 @@ function renderLiveControlsCard(ctx, engine) {
     if (state === 'BATTER_READY') {
       heading = '✋ STEP UP TO HOME PLATE';
       rows = [
-        ['READY / SPACE', 'Signal Pitcher to Roll the Ball!'],
-        ['Check Field', 'Spot open gaps, hoops & outfielders first'],
-        ['Slingshot', 'Once pitched, pull back & release on time!']
+        ['Drag Back', 'Aim & wind up your Slingshot first (optional!)'],
+        ['SPACE / READY', 'Signal Pitcher to Roll — works while holding pull!'],
+        ['Release', 'Kick when the ball enters the gold Home Plate ring!']
       ];
     } else if (state === 'PRE_PITCH' || state === 'PITCHING') {
       if (mode === 'slingshot') {

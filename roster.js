@@ -88,12 +88,24 @@ export const COACH_CONFIG = {
     gettingDark: ['IT\'S GETTING DARK SOON — TWO OUTS PER SIDE!', 'SUN\'S GOING DOWN — TWO-OUT INNINGS!'],
     streetlights: ['STREETLIGHTS ARE ON — THIS IS THE LAST INNING!', 'LIGHTS ARE ON! FINISH THIS INNING!'],
     lastLicks: ['LAST LICKS!!', 'HERE WE GO — LAST LICKS!'],
-    toddlerOnField: ['HOLD UP! LITTLE KID IN THE OUTFIELD!', 'TIME OUT — SOMEBODY GRAB THEIR SIBLING!'],
+    toddlerOnField: [
+      'HOLD UP! {name} IS IN THE OUTFIELD!',
+      'TIME OUT — SOMEBODY GRAB THEIR LITTLE {relation}!',
+      'WHOA — {name} MADE IT ONTO THE TURF! GRAB YOUR {relation}!',
+      'HOLD THE PITCH — SOMEBODY GRAB {name}!'
+    ],
     interference: ['PLAYGROUND INTERFERENCE — DEAD BALL! TAKE ONE BASE!'],
     newKid: ['NEW PLAYER AT THE GATE! JUMP ON IN!', 'WE GOT ANOTHER KID — HOP IN LINE!'],
     kidGoingHome: ['DINNER TIME! HAVE A GOOD NIGHT!', 'PARENT\'S CALLING AT THE GATE — SEE YA TOMORROW!']
   }
 };
+
+// Configurable toddlers who hang out with parents & occasionally toddle onto the outfield!
+// Edit their names & relations ('brother' | 'sister') anytime.
+export const TODDLER_SIBLINGS = [
+  { id: 'toddler_1', name: 'Milo', relation: 'brother' },
+  { id: 'toddler_2', name: 'Pippa', relation: 'sister' }
+];
 
 export const DEFAULT_KIDS_ROSTER = [
   {

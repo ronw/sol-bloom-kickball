@@ -451,7 +451,7 @@ export class GameEngine {
         routeMistakeTimer: 0,
         routeOffsetX: 0,
         routeOffsetY: 0,
-        reactionDelay: kid.age <= 7 ? 0.42 : kid.age <= 9 ? 0.32 : 0.22
+        reactionDelay: kid.age <= 7 ? 0.26 : kid.age <= 9 ? 0.18 : 0.10
       };
     });
 
@@ -518,10 +518,10 @@ export class GameEngine {
     this.battingController.resetForPitch();
 
     // Occasional Toddler Outfield Wander Easter egg before pitch!
+    // Coach waits to blow the whistle & call it out until the toddler actually steps onto the outfield turf!
     if (this.backgroundLife.maybeStartToddlerWander(this.fielders)) {
       this.state = 'TODDLER_DELAY';
       this.stateTimer = 0;
-      this._coachSay('toddlerOnField', 'double');
       this.onUIChange();
       return;
     }
@@ -649,7 +649,15 @@ export class GameEngine {
       ball: this.ball
     });
     for (const ev of bgEvents) {
-      if (ev.type === 'toddlerCleared' && this.state === 'TODDLER_DELAY') {
+      if (ev.type === 'toddlerEnteredField') {
+        const tod = ev.toddler;
+        const name = (tod?.name || 'THE TODDLER').toUpperCase();
+        const relation = (tod?.relation || (Math.random() < 0.5 ? 'brother' : 'sister')).toUpperCase();
+        const templates = this.coachConfig?.quotes?.toddlerOnField || ['TIME OUT — SOMEBODY GRAB THEIR LITTLE {relation}!'];
+        const raw = templates[Math.floor(Math.random() * templates.length)];
+        const line = raw.replace(/\{name\}/g, name).replace(/\{relation\}/g, relation);
+        this._coachSay('toddlerOnField', 'double', null, { textOverride: line, skipVoiceClip: true });
+      } else if (ev.type === 'toddlerCleared' && this.state === 'TODDLER_DELAY') {
         this._enterPitchReadyState();
       } else if (ev.type === 'liveRicochet') {
         this.sound.playPeg();
@@ -672,8 +680,9 @@ export class GameEngine {
 
       case 'BATTER_READY':
         // Pitcher waits on the mound until batter signals READY (Ready button, Space/Enter/R, or Gamepad A)!
+        // Works even while holding a Slingshot pull-back so you can aim first, then tap SPACE to pitch!
         this.battingController.update(dt, inputFrame, false);
-        if ((inputFrame.justPressedA && !inputFrame.drag?.justStarted) || inputFrame.justPressedPitchCycle) {
+        if (inputFrame.justPressedReady) {
           this.signalBatterReady();
         }
         break;
@@ -1108,8 +1117,8 @@ export class GameEngine {
     }
 
     if (Math.random() < swingProb) {
-      // If fooled by a Gold pitch or speed mixup, mostly induce weak contact (grounders/bloopers) instead of boring auto-whiffs!
-      if (fooledByMixup && Math.random() < (this.ball.pitchTier === 'gold' ? 0.11 : 0.05)) {
+      // Good pitch sequencing & Gold rolls earn genuine strikeouts OR induce weak grounders/pop-ups!
+      if (fooledByMixup && Math.random() < (this.ball.pitchTier === 'gold' ? 0.22 : 0.11)) {
         this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'FOOLED \'EM!', '#38bdf8');
         this._attemptBatterKick({ aimBias: 0, loftBias: 0, strength: 0.4, forceWhiff: true });
         return;
@@ -1120,17 +1129,21 @@ export class GameEngine {
       }
 
       const aimBias = (Math.random() * 1.75 - 0.875);
-      const fooledWeak = fooledByMixup && Math.random() < 0.42;
+      const fooledWeak = fooledByMixup && Math.random() < 0.48;
       if (fooledWeak) {
         this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 46, 'OFF-BALANCE!', '#7dd3fc');
       }
       const loftBias = fooledWeak
-        ? (Math.random() < 0.65 ? -0.65 : 0.45)
-        : (power >= 8 ? 0.22 : -0.15) + (Math.random() - 0.5) * 0.65;
+        ? (Math.random() < 0.55 ? -0.68 : 0.65)
+        : (power >= 8 ? 0.24 : -0.10) + (Math.random() - 0.5) * 0.72;
       const strength = fooledWeak
-        ? 0.46 + Math.random() * 0.18
-        : (sittingOnIt ? 0.96 : 0.76) + Math.random() * 0.22;
-      this._attemptBatterKick({ aimBias, loftBias, strength });
+        ? 0.40 + Math.random() * 0.16
+        : (sittingOnIt ? 0.90 : 0.64) + Math.random() * 0.22;
+      // Add realistic timing variance so AI batters don't barrel up every single pitch!
+      const timingJitter = fooledWeak
+        ? 18 + Math.random() * 16
+        : (this.ball.pitchTier === 'gold' ? 12 : 4) + Math.random() * 16 - (sittingOnIt ? 8 : 0);
+      this._attemptBatterKick({ aimBias, loftBias, strength, timingJitter: Math.max(0, timingJitter) });
     }
   }
 
@@ -1149,6 +1162,11 @@ export class GameEngine {
 
     if (!contact.hit) {
       this.strikes += 1;
+      if (contact.whiffReason === 'wild') {
+        this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 48, 'TOO WIDE — WHIFF!', '#fb923c');
+      } else if (contact.whiffReason === 'highBounce') {
+        this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 48, 'HIGH BOUNCE — WHIFF!', '#fb923c');
+      }
       if (!this.isUserTeamBatting()) {
         this.pitcherStrikeStreak += 1;
         if (this.pitcherStrikeStreak === 2) {
@@ -1325,12 +1343,12 @@ export class GameEngine {
       const isOutfield = f.role.includes('F') || f.role === 'ROV' || f.role === 'OF';
       const age = f.kid?.age || 9;
       const misjudgeProb = isOutfield
-        ? Math.max(0.24, 0.56 - (age - 6) * 0.06)
-        : 0.14;
+        ? Math.max(0.12, 0.30 - (age - 6) * 0.042)
+        : 0.07;
       if (isHighFly && Math.random() < misjudgeProb) {
-        f.routeMistakeTimer = 0.65 + Math.random() * 0.35;
+        f.routeMistakeTimer = 0.48 + Math.random() * 0.30;
         const angle = Math.random() * Math.PI * 2;
-        const errDist = 66 + Math.random() * 52;
+        const errDist = 52 + Math.random() * 42;
         f.routeOffsetX = Math.cos(angle) * errDist;
         f.routeOffsetY = Math.sin(angle) * errDist;
       } else {
@@ -1397,7 +1415,7 @@ export class GameEngine {
     const ranked = this.fielders
       .map((f) => {
         const rolePenalty = (f.role === 'C' && distanceFromHome(target.x, target.y) > 155) ? 280 : 0;
-        const spd = 118 + (f.kid?.stats?.speed || 7) * 6.5;
+        const spd = 138 + (f.kid?.stats?.speed || 7) * 7.5;
         // Rank by estimated time-to-intercept!
         const score = (Math.hypot(f.x - target.x, f.y - target.y) + rolePenalty) / spd;
         return { f, score };
@@ -1554,7 +1572,7 @@ export class GameEngine {
       if (r.headShotGrace > 0) r.headShotGrace -= dt;
 
       const spdStat = r.kid?.stats?.speed || 7;
-      const pxPerSec = 156 + spdStat * 8.5;
+      const pxPerSec = 150 + spdStat * 8.2;
       // Average basepath leg is ~235px
       const baseUnitsPerSec = pxPerSec / 235;
 
@@ -1634,7 +1652,7 @@ export class GameEngine {
 
     for (const f of this.fielders) {
       const spdStat = f.kid?.stats?.speed || 7;
-      const moveSpeed = 118 + spdStat * 6.5;
+      const moveSpeed = 138 + spdStat * 7.5;
       if (f.errorCooldown > 0) f.errorCooldown = Math.max(0, f.errorCooldown - dt);
       if (f.throwDelay > 0) f.throwDelay = Math.max(0, f.throwDelay - dt);
       if (f.routeMistakeTimer > 0) f.routeMistakeTimer = Math.max(0, f.routeMistakeTimer - dt);
@@ -1771,20 +1789,20 @@ export class GameEngine {
 
     let prob;
     if (kind === 'fly') {
-      // Kids drop fly balls — especially younger outfielders, diving tries, hard liners & dusk!
-      prob = 0.42 - (age - 6) * 0.044; // 42% (6yo) .. 29% (9yo) .. 20% (11yo)
-      if (!isOutfield) prob *= 0.55;
-      if (fielder.diveTimer > 0) prob += 0.14;
-      if (speed2D > 260) prob += 0.12;
-      if (isDark) prob += 0.08;
+      // Kids occasionally drop fly balls — fun playground chaos without turning into 15-run innings!
+      prob = 0.22 - (age - 6) * 0.032; // 22% (6yo) .. 12% (9yo) .. 6% (11yo)
+      if (!isOutfield) prob *= 0.35;
+      if (fielder.diveTimer > 0) prob += 0.10;
+      if (speed2D > 290) prob += 0.07;
+      if (isDark) prob += 0.06;
     } else {
-      // Grounder bobbles & through-the-legs nutmegs!
-      prob = 0.36 - (age - 6) * 0.040; // 36% (6yo) .. 24% (9yo) .. 16% (11yo)
-      if (!isOutfield) prob *= 0.45;
-      if (speed2D > 240) prob += 0.12;
+      // Occasional grounder bobbles & through-the-legs nutmegs!
+      prob = 0.20 - (age - 6) * 0.028; // 20% (6yo) .. 12% (9yo) .. 6% (11yo)
+      if (!isOutfield) prob *= 0.32;
+      if (speed2D > 270) prob += 0.06;
     }
 
-    return Math.random() < Math.max(0.06, Math.min(0.62, prob));
+    return Math.random() < Math.max(0.03, Math.min(0.42, prob));
   }
 
   _checkFielderBallPickup(fielder) {
@@ -1793,9 +1811,9 @@ export class GameEngine {
     if (this.ball.mode === 'throw' && this.ball.throwerId === fielder.id) return;
     if (this.ball.mode === 'peg' && this.ball.throwerId === fielder.id) return;
 
-    const reach = fielder.diveTimer > 0 ? 26 : 18;
+    const reach = fielder.diveTimer > 0 ? 29 : 21;
     const dist = Math.hypot(fielder.x - this.ball.x, fielder.y - this.ball.y);
-    if (dist > reach || this.ball.z > 34) return;
+    if (dist > reach || this.ball.z > 38) return;
 
     // 1. Receiving a teammate's throw!
     if (this.ball.mode === 'throw') {
@@ -1888,7 +1906,7 @@ export class GameEngine {
 
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
-      fielder.throwDelay = 0.28;
+      fielder.throwDelay = 0.12;
       this.pegWindowTimer = 0;
       this.sound.playCatch();
     }
@@ -2564,9 +2582,9 @@ export class GameEngine {
     this.onUIChange();
   }
 
-  _coachSay(quoteCategory, whistlePattern = 'short', voiceKey = null) {
+  _coachSay(quoteCategory, whistlePattern = 'short', voiceKey = null, { textOverride = null, skipVoiceClip = false } = {}) {
     const list = this.coachConfig?.quotes?.[quoteCategory] || ['PLAY ON!'];
-    const line = list[Math.floor(Math.random() * list.length)];
+    const line = textOverride || list[Math.floor(Math.random() * list.length)];
     this.banners.showCoachBubble(line, 2.6);
 
     this.coachEntity.anim = quoteCategory.includes('Safe') || quoteCategory === 'safe'
@@ -2579,9 +2597,11 @@ export class GameEngine {
     if (whistlePattern) this.sound.playWhistle(whistlePattern);
 
     // Every Coach call speaks its synthesized voice clip right after the whistle chirp!
-    const clipKey = (voiceKey && this.coachConfig?.voiceClips?.[voiceKey]) ? voiceKey : quoteCategory;
+    const clipKey = skipVoiceClip
+      ? '__dynamic__'
+      : (voiceKey && this.coachConfig?.voiceClips?.[voiceKey]) ? voiceKey : quoteCategory;
     const whistleDelayMs = whistlePattern === 'long' ? 320 : whistlePattern === 'double' ? 250 : whistlePattern ? 130 : 0;
-    this.sound.playCoachCall(clipKey, this.coachConfig?.voiceClips, whistleDelayMs, line);
+    this.sound.playCoachCall(clipKey, skipVoiceClip ? {} : this.coachConfig?.voiceClips, whistleDelayMs, line);
   }
 
   _moveEntityToward(ent, tx, ty, maxStep) {

@@ -11,6 +11,7 @@
  */
 
 import { BLUE_TRACK_WAYPOINTS, BASKETBALL_HOOPS, GATE_ENTRY_SPOT } from '../world/PlaygroundMap.js';
+import { TODDLER_SIBLINGS } from '../../roster.js';
 import { drawCharacter } from './KidRenderer.js';
 
 const PARENT_PALETTES = [
@@ -58,7 +59,9 @@ export class BackgroundLife {
 
     this.toddlers = [
       {
-        id: 'toddler_1',
+        id: TODDLER_SIBLINGS[0]?.id || 'toddler_1',
+        name: TODDLER_SIBLINGS[0]?.name || 'Milo',
+        relation: TODDLER_SIBLINGS[0]?.relation || 'brother',
         homeX: 545,
         homeY: 148,
         x: 545,
@@ -68,7 +71,9 @@ export class BackgroundLife {
         appearance: TODDLER_PALETTES[0]
       },
       {
-        id: 'toddler_2',
+        id: TODDLER_SIBLINGS[1]?.id || 'toddler_2',
+        name: TODDLER_SIBLINGS[1]?.name || 'Pippa',
+        relation: TODDLER_SIBLINGS[1]?.relation || 'sister',
         homeX: 888,
         homeY: 112,
         x: 888,
@@ -175,7 +180,7 @@ export class BackgroundLife {
     if (Math.random() > 0.085) return false;
 
     this.toddlerEventCount += 1;
-    const toddler = this.toddlers[0];
+    const toddler = this.toddlers[Math.floor(Math.random() * this.toddlers.length)];
     // Prefer an older sibling currently on the field to jog over, otherwise nearest outfielder!
     let chaser = fielders.find((f) => f.kid?.hasToddlerSibling && f.role !== 'C' && f.role !== 'P');
     if (!chaser) {
@@ -187,7 +192,8 @@ export class BackgroundLife {
       chaser,
       chaserSavedPos: chaser ? { x: chaser.x, y: chaser.y } : null,
       phase: 'wandering',
-      // Crosses the blue running track (x~820) and toddles well onto the green outfield turf!
+      coachCalledOut: false,
+      // Crosses the blue running track and toddles well onto the green outfield turf!
       targetX: 960 + Math.random() * 170,
       targetY: 340 + Math.random() * 150,
       timer: 0
@@ -216,14 +222,24 @@ export class BackgroundLife {
       if (tw.phase === 'wandering') {
         // Toddler enthusiastically trots across the blue track and onto the outfield grass!
         const arrived = moveToward(tod, tw.targetX, tw.targetY, 132 * dt);
-        // Once the toddler crosses onto the blue track (x > 800), sibling starts chasing them down!
-        if (tod.x > 800 && tw.chaser) {
+        const onOutfieldTurf = tod.x >= 845 && tod.y >= 175;
+        // Only blow the whistle & yell AFTER the toddler actually enters the outfield turf!
+        if (onOutfieldTurf && !tw.coachCalledOut) {
+          tw.coachCalledOut = true;
+          events.push({ type: 'toddlerEnteredField', toddler: tod, chaser: tw.chaser });
+        }
+        // Once the toddler is onto the outfield turf, sibling starts chasing them down!
+        if (onOutfieldTurf && tw.chaser) {
           const caughtUp = moveToward(tw.chaser, tod.x + 16, tod.y + 4, 175 * dt);
-          if (caughtUp && tod.x > 885) {
+          if (caughtUp && tod.x > 895 && tod.y > 220) {
             tw.phase = 'returning';
           }
         }
         if (arrived || tw.timer > 4.2) {
+          if (!tw.coachCalledOut) {
+            tw.coachCalledOut = true;
+            events.push({ type: 'toddlerEnteredField', toddler: tod, chaser: tw.chaser });
+          }
           tw.phase = 'retrieving';
         }
       } else if (tw.phase === 'retrieving') {

@@ -213,7 +213,7 @@ export class BallPhysics {
     const dx = targetPos.x - this.x;
     const dy = targetPos.y - this.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
-    const speed = 375 + armStat * 20;
+    const speed = 435 + armStat * 24;
     const flightTime = dist / speed;
 
     this.vx = (dx / dist) * speed;
@@ -235,7 +235,7 @@ export class BallPhysics {
     this.y = fromEntity.y;
     this.z = 19;
 
-    const speed = 435 + armStat * 22;
+    const speed = 475 + armStat * 26;
     const approxDist = Math.max(1, Math.hypot(runner.x - this.x, runner.y - this.y));
     const leadT = Math.min(0.45, approxDist / speed);
     // Lead moving runner slightly based on arm accuracy, with small scatter if low arm stat

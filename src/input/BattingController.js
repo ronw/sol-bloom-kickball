@@ -7,7 +7,7 @@
  * 3. `runUp`       — 2-Tap Kickball Run-Up (Tap 1: Sprint up to plate, Tap 2: Boot it; B cancels!)
  */
 
-import { BASES } from '../world/PlaygroundMap.js';
+import { BASES, MOUND } from '../world/PlaygroundMap.js';
 
 const THIRD_LINE_ANGLE = Math.atan2(BASES.third.y - BASES.home.y, BASES.third.x - BASES.home.x);
 const FIRST_LINE_ANGLE = Math.atan2(BASES.first.y - BASES.home.y, BASES.first.x - BASES.home.x);
@@ -505,19 +505,53 @@ export function evaluateKickContact(ball, kickIntent, batter, { rallyBoost = fal
     refY = kickIntent.reticleY;
   }
 
-  const distToRef = Math.hypot(ball.x - refX, ball.y - refY);
-  const distToPlate = Math.hypot(ball.x - BASES.home.x, ball.y - BASES.home.y);
-
-  // Generous, schoolyard-friendly contact window + outer glancing grace ring (fewer boring whiffs!)
-  const hitWindow = (36 + contactStat * 2.2) * windowMult * goldPenalty;
-  const maxSolidDist = hitWindow + 22;
-  const maxGraceDist = hitWindow + 54;
-
-  if (ball.mode !== 'pitch' || distToPlate > maxGraceDist + 8 || distToRef > maxGraceDist) {
+  if (ball.mode !== 'pitch') {
     return { hit: false, whiff: true };
   }
 
-  const isGlancing = distToRef > maxSolidDist;
+  // Decompose ball position relative to Home Plate into:
+  // 1) alongDist (timing along Mound -> Home Plate axis)
+  // 2) latDist   (lateral offset off the plate — wild pitches!)
+  const axisX = BASES.home.x - MOUND.x;
+  const axisY = BASES.home.y - MOUND.y;
+  const axisLen = Math.hypot(axisX, axisY);
+  const ux = axisX / axisLen;
+  const uy = axisY / axisLen;
+  const px = -uy;
+  const py = ux;
+
+  const relX = ball.x - BASES.home.x;
+  const relY = ball.y - BASES.home.y;
+  const latDist = Math.abs(relX * px + relY * py);
+  const alongDist = Math.abs(relX * ux + relY * uy);
+
+  // Wild pitches off the plate or high-bouncing balls cannot be magically reached!
+  const maxLatReach = 21 + contactStat * 0.45; // ~23.5..25.5px (strike zone is 18.5px)
+  if (latDist > maxLatReach) {
+    return { hit: false, whiff: true, whiffReason: 'wild' };
+  }
+  if (ball.z > 22) {
+    return { hit: false, whiff: true, whiffReason: 'highBounce' };
+  }
+
+  const distToRef = Math.hypot(ball.x - refX, ball.y - refY);
+  const distToPlate = Math.hypot(relX, relY);
+
+  // Shrink contact window on wide chase pitches (18.5..maxLatReach) or bouncing pitches!
+  const wideChasePenalty = latDist > 18.5 ? Math.max(0.45, 1 - (latDist - 18.5) / Math.max(4, maxLatReach - 18.5) * 0.55) : 1.0;
+  const bounceHeightPenalty = ball.z > 8 ? Math.max(0.55, 1 - (ball.z - 8) / 20 * 0.45) : 1.0;
+
+  // Readable contact window + outer glancing grace ring
+  const hitWindow = (32 + contactStat * 2.0) * windowMult * goldPenalty * wideChasePenalty * bounceHeightPenalty;
+  const maxSolidDist = hitWindow + 14;
+  const maxGraceDist = hitWindow + 28;
+
+  if (alongDist > maxGraceDist + 6 || distToRef > maxGraceDist) {
+    return { hit: false, whiff: true };
+  }
+
+  const isWideChase = latDist > 18.5;
+  const isGlancing = distToRef > maxSolidDist || isWideChase;
 
   // Signed timing offset: positive = EARLY kick, negative = LATE kick
   const dx = BASES.home.x - ball.x;
@@ -530,40 +564,42 @@ export function evaluateKickContact(ball, kickIntent, batter, { rallyBoost = fal
   const angleRad = CENTER_FIELD_ANGLE + (kickIntent.aimBias || 0) * HALF_SPREAD + timingAngleShift;
 
   // Contact quality (1.0 dead-center sweet spot!)
+  const jitter = kickIntent.timingJitter || 0;
+  const effDist = Math.max(0, distToRef + jitter);
   const timingQuality = isGlancing
-    ? 0.38
-    : Math.max(0.46, 1 - (distToRef / (maxSolidDist + 10)) * 0.54);
-  const bouncyPenalty = ball.z > 6 ? Math.min(0.42, ball.z / 40) : 0;
-  const meatballBonus = ball.pitchTier === 'yellow' ? 1.12 : ball.pitchTier === 'gold' ? 0.92 : 1.0;
+    ? 0.36
+    : Math.max(0.40, 1 - (effDist / (maxSolidDist + 10)) * 0.58);
+  const bouncyPenalty = ball.z > 6 ? Math.min(0.44, ball.z / 38) : 0;
+  const meatballBonus = ball.pitchTier === 'yellow' ? 1.10 : ball.pitchTier === 'gold' ? 0.88 : 1.0;
 
-  const effectiveStrength = Math.min(1.16, kickIntent.strength || 0.92);
-  const maxExit = (425 + powerStat * 38) * meatballBonus * (rallyBoost ? 1.07 : 1.0);
-  let exitSpeed = (165 + effectiveStrength * (maxExit - 165)) * timingQuality * (1 - bouncyPenalty * 0.40);
+  const effectiveStrength = Math.min(1.14, kickIntent.strength || 0.92);
+  const maxExit = (395 + powerStat * 36) * meatballBonus * (rallyBoost ? 1.07 : 1.0);
+  let exitSpeed = (148 + effectiveStrength * (maxExit - 148)) * timingQuality * (1 - bouncyPenalty * 0.42);
 
-  // Launch vertical velocity (loft) — tuned so grounders & line drives scream through gaps instead of popping up!
+  // Launch vertical velocity (loft) — balanced so line drives split gaps while mishits can be caught!
   let loftBias = kickIntent.loftBias || 0;
   if (kickIntent.modeId === 'sweetSpot' && kickIntent.reticleY !== undefined) {
     // Reticle placed lower on screen than ball = kicking UNDER ball -> high fly!
     loftBias = Math.max(-0.85, Math.min(0.95, (kickIntent.reticleY - ball.y) / 24));
   }
 
-  let loftVz = 52 + (loftBias + 0.30) * 118 * effectiveStrength;
+  let loftVz = 60 + (loftBias + 0.30) * 135 * effectiveStrength;
   if (isGlancing) {
     // Glancing edge contact -> choppy grounder or slicing foul flare instead of dead whiff!
-    exitSpeed *= 0.72;
-    loftVz = Math.random() < 0.55 ? 28 + Math.random() * 35 : 105 + Math.random() * 55;
+    exitSpeed *= 0.70;
+    loftVz = Math.random() < 0.55 ? 28 + Math.random() * 35 : 115 + Math.random() * 60;
   } else if (bouncyPenalty > 0.1) {
-    loftVz += 125 * bouncyPenalty;
-    exitSpeed *= 0.78;
+    loftVz += 135 * bouncyPenalty;
+    exitSpeed *= 0.75;
   } else if (kickIntent.kickStyleId === 'grounder' || loftBias < -0.52) {
-    loftVz = Math.max(8, Math.min(30, loftVz * 0.28));
-    exitSpeed *= 1.14;
+    loftVz = Math.max(8, Math.min(30, loftVz * 0.30));
+    exitSpeed *= 1.10;
   } else if (kickIntent.kickStyleId === 'lineDrive') {
-    loftVz = Math.max(42, Math.min(96, loftVz * 0.84));
-    exitSpeed *= 1.08;
+    loftVz = Math.max(48, Math.min(108, loftVz * 0.88));
+    exitSpeed *= 1.04;
   } else if (kickIntent.kickStyleId === 'bigBoot') {
-    loftVz = Math.max(145, Math.min(245, loftVz + 48));
-    exitSpeed *= 1.06;
+    loftVz = Math.max(155, Math.min(265, loftVz + 52));
+    exitSpeed *= 1.04;
   }
 
   const isSweetSpot = !isGlancing && timingQuality >= 0.78 && bouncyPenalty < 0.08 && effectiveStrength >= 0.80;
