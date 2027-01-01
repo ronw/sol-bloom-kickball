@@ -12,6 +12,7 @@ export class SoundSystem {
     this.activeHtmlAudio = null;
     this.pendingVoiceTimeout = null;
     this.cricketsTimer = 0;
+    this.congressmanMode = false;
   }
 
   unlock() {
@@ -200,10 +201,15 @@ export class SoundSystem {
   }
 
   /**
-   * Coach's metal pea-whistle ('short' | 'double' | 'long')
+   * Coach's metal pea-whistle ('short' | 'double' | 'long'),
+   * or a wooden Congressional Gavel in 1893 Congressman Mode!
    */
   playWhistle(pattern = 'short') {
     if (this.muted) return;
+    if (this.congressmanMode) {
+      this.playGavel(pattern);
+      return;
+    }
     this.unlock();
     if (!this.ctx) return;
 
@@ -215,6 +221,127 @@ export class SoundSystem {
 
     for (const [delay, dur] of blasts) {
       this._whistleBlast(this.ctx.currentTime + delay, dur);
+    }
+  }
+
+  /**
+   * Wooden Congressional Gavel strike ('short' = 1 tap, 'double' = 2 taps, 'long' = 3 rapid "ORDER!" strikes)
+   */
+  playGavel(pattern = 'short') {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    const strikes = pattern === 'long'
+      ? [0, 0.15, 0.30]
+      : pattern === 'double'
+        ? [0, 0.16]
+        : [0];
+
+    const now = this.ctx.currentTime;
+    for (const delay of strikes) {
+      const t = now + delay;
+      // Resonant mahogany wood-block body
+      const body = this.ctx.createOscillator();
+      const bodyGain = this.ctx.createGain();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(340, t);
+      body.frequency.exponentialRampToValueAtTime(125, t + 0.085);
+      bodyGain.gain.setValueAtTime(0.32, t);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
+      body.connect(bodyGain).connect(this.ctx.destination);
+      body.start(t);
+      body.stop(t + 0.10);
+
+      // Sharp woody knock transient
+      const click = this.ctx.createOscillator();
+      const clickGain = this.ctx.createGain();
+      click.type = 'square';
+      click.frequency.setValueAtTime(1180, t);
+      click.frequency.exponentialRampToValueAtTime(420, t + 0.028);
+      clickGain.gain.setValueAtTime(0.11, t);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      click.connect(clickGain).connect(this.ctx.destination);
+      click.start(t);
+      click.stop(t + 0.035);
+    }
+  }
+
+  /**
+   * Sol Bloom's iconic 1893 World's Fair tune: "The Streets of Cairo" (calliope/organ synth).
+   * `full = false` plays the punchy 1-bar arcade hook; `full = true` plays the full 2-bar phrase.
+   */
+  playStreetsOfCairo(full = false) {
+    if (this.muted) return;
+    this.unlock();
+    if (!this.ctx) return;
+
+    // Classic melody in C minor / Hijaz-inflected ragtime bounce:
+    // Bar 1: C5 D5 Eb5 D5 C5 | Bar 2: C5 D5 Eb5 D5 C5 | Bar 3-4: Eb5 F5 G5 F5 Eb5 D5 C5
+    const shortNotes = [
+      [523.25, 0.00, 0.11], // C5
+      [587.33, 0.11, 0.11], // D5
+      [622.25, 0.22, 0.11], // Eb5
+      [587.33, 0.33, 0.11], // D5
+      [523.25, 0.44, 0.19], // C5
+      [622.25, 0.65, 0.10], // Eb5
+      [698.46, 0.75, 0.10], // F5
+      [783.99, 0.85, 0.14], // G5
+      [622.25, 1.00, 0.11], // Eb5
+      [587.33, 1.11, 0.11], // D5
+      [523.25, 1.22, 0.24]  // C5
+    ];
+
+    const fullNotes = [
+      [523.25, 0.00, 0.12], // C5
+      [587.33, 0.12, 0.12], // D5
+      [622.25, 0.24, 0.12], // Eb5
+      [587.33, 0.36, 0.12], // D5
+      [523.25, 0.48, 0.22], // C5
+      [523.25, 0.72, 0.12], // C5
+      [587.33, 0.84, 0.12], // D5
+      [622.25, 0.96, 0.12], // Eb5
+      [587.33, 1.08, 0.12], // D5
+      [523.25, 1.20, 0.22], // C5
+      [622.25, 1.44, 0.12], // Eb5
+      [698.46, 1.56, 0.12], // F5
+      [783.99, 1.68, 0.18], // G5
+      [698.46, 1.88, 0.11], // F5
+      [622.25, 1.99, 0.12], // Eb5
+      [587.33, 2.11, 0.12], // D5
+      [523.25, 2.23, 0.34]  // C5
+    ];
+
+    const notes = full ? fullNotes : shortNotes;
+    const now = this.ctx.currentTime;
+
+    for (const [freq, offset, dur] of notes) {
+      const t = now + offset;
+      // Warm calliope reed (triangle + soft octave harmonic)
+      const osc = this.ctx.createOscillator();
+      const harm = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const hg = this.ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(freq * 2, t);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      hg.gain.setValueAtTime(0.001, t);
+      hg.gain.linearRampToValueAtTime(0.038, t + 0.015);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.9);
+
+      osc.connect(g).connect(this.ctx.destination);
+      harm.connect(hg).connect(this.ctx.destination);
+      osc.start(t);
+      harm.start(t);
+      osc.stop(t + dur + 0.02);
+      harm.stop(t + dur + 0.02);
     }
   }
 

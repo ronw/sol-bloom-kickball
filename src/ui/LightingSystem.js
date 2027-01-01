@@ -76,10 +76,11 @@ export class LightingSystem {
 
   /**
    * Draw world-space evening color grading, lit top-right brick building windows, and sidewalk streetlights!
+   * In 1893 Congressman Mode, adds a warm 1940s sepia newsreel wash & subtle vignette.
    */
-  renderWorldLighting(ctx) {
+  renderWorldLighting(ctx, { congressmanMode = false } = {}) {
     const p = this.displayProgress;
-    if (p < 0.18) return;
+    if (p < 0.18 && !congressmanMode) return;
 
     ctx.save();
 
@@ -132,6 +133,29 @@ export class LightingSystem {
         ctx.arc(lamp.x, lamp.y, lamp.radius, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // 5. Secret 1893 Showman / Congressman Mode: aged-paper warmth & soft newsreel vignette
+    // (Pairs with the CSS sepia(0.56) archival film grade on #game-canvas)
+    if (congressmanMode) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(232, 204, 158, 0.20)';
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      ctx.globalCompositeOperation = 'source-over';
+      const vig = ctx.createRadialGradient(
+        LOGICAL_WIDTH * 0.5,
+        LOGICAL_HEIGHT * 0.5,
+        LOGICAL_HEIGHT * 0.30,
+        LOGICAL_WIDTH * 0.5,
+        LOGICAL_HEIGHT * 0.5,
+        LOGICAL_WIDTH * 0.60
+      );
+      vig.addColorStop(0, 'rgba(32, 18, 6, 0)');
+      vig.addColorStop(0.72, 'rgba(36, 20, 6, 0.12)');
+      vig.addColorStop(1, 'rgba(24, 13, 4, 0.42)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
 
     ctx.restore();

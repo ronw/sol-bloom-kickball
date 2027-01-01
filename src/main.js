@@ -14,9 +14,16 @@ const modalRps = document.getElementById('modal-rps');
 const modalPitcherSwap = document.getElementById('modal-pitcher-swap');
 const modalControls = document.getElementById('modal-controls');
 const modalGameOver = document.getElementById('modal-gameover');
+const modalSolBloom = document.getElementById('modal-sol-bloom');
 
+const titleLogoImg = document.getElementById('title-logo-img');
 const btnStartGame = document.getElementById('btn-start-game');
 const btnTitleControls = document.getElementById('btn-title-controls');
+const btnCloseSolPlaque = document.getElementById('btn-close-sol-plaque');
+const btnSolTune = document.getElementById('btn-sol-tune');
+const btnSolPortrait = document.getElementById('btn-sol-portrait');
+const solPortraitCaption = document.getElementById('sol-portrait-caption');
+const solModeStatus = document.getElementById('sol-mode-status');
 const btnControlsHelp = document.getElementById('btn-controls-help');
 const btnCloseControls = document.getElementById('btn-close-controls');
 const btnRpsRock = document.getElementById('btn-rps-rock');
@@ -65,6 +72,10 @@ const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let controlsModalOpen = false;
 let pitcherModalOpen = false;
+let solPlaqueModalOpen = false;
+let solPortraitClickCount = 0;
+let titleLogoClickCount = 0;
+let secretCodeBuffer = '';
 
 input.onFirstInteraction(() => {
   sound.unlock();
@@ -76,14 +87,18 @@ const engine = new GameEngine({
   bgImage,
   input,
   sound,
-  onUIChange: syncUI
+  onUIChange: syncUI,
+  onOpenSolPlaque: () => toggleSolPlaqueModal(true)
 });
 
 window.__solBloomGame = engine;
 
 function toggleControlsModal(forceState) {
   controlsModalOpen = typeof forceState === 'boolean' ? forceState : !controlsModalOpen;
-  if (controlsModalOpen) pitcherModalOpen = false;
+  if (controlsModalOpen) {
+    pitcherModalOpen = false;
+    solPlaqueModalOpen = false;
+  }
   syncUI();
 }
 
@@ -91,7 +106,19 @@ function togglePitcherModal(forceState) {
   pitcherModalOpen = typeof forceState === 'boolean' ? forceState : !pitcherModalOpen;
   if (pitcherModalOpen) {
     controlsModalOpen = false;
+    solPlaqueModalOpen = false;
     renderPitcherSwapList();
+  }
+  syncUI();
+}
+
+function toggleSolPlaqueModal(forceState) {
+  solPlaqueModalOpen = typeof forceState === 'boolean' ? forceState : !solPlaqueModalOpen;
+  if (solPlaqueModalOpen) {
+    controlsModalOpen = false;
+    pitcherModalOpen = false;
+    solPortraitClickCount = 0;
+    if (solPortraitCaption) solPortraitCaption.textContent = 'Rep. Sol Bloom (1923)';
   }
   syncUI();
 }
@@ -229,7 +256,7 @@ function renderRpsModal() {
 
 function syncUI() {
   const st = engine.state;
-  const anyOverlay = controlsModalOpen || pitcherModalOpen;
+  const anyOverlay = controlsModalOpen || pitcherModalOpen || solPlaqueModalOpen;
   const isTouch = input.activeInputDevice === 'touch' || input.isTouchDevice;
   document.body.classList.toggle('is-touch', isTouch);
 
@@ -239,6 +266,10 @@ function syncUI() {
   modalGameOver.hidden = st !== 'GAME_OVER' || anyOverlay;
   modalControls.hidden = !controlsModalOpen;
   modalPitcherSwap.hidden = !pitcherModalOpen;
+  if (modalSolBloom) modalSolBloom.hidden = !solPlaqueModalOpen;
+  const is1893 = !!engine.solBloom?.congressmanMode;
+  if (solModeStatus) solModeStatus.hidden = !is1893;
+  canvas?.classList.toggle('congressman-mode', is1893);
 
   const inActiveMatch = !['TITLE', 'RPS_SHOOT', 'GAME_OVER'].includes(st);
   btnWaterBreak.hidden = !inActiveMatch;
@@ -352,6 +383,45 @@ modalControls.addEventListener('click', (e) => {
   if (e.target === modalControls) toggleControlsModal(false);
 });
 
+btnCloseSolPlaque?.addEventListener('click', () => toggleSolPlaqueModal(false));
+modalSolBloom?.addEventListener('click', (e) => {
+  if (e.target === modalSolBloom) toggleSolPlaqueModal(false);
+});
+btnSolTune?.addEventListener('click', () => {
+  sound.unlock();
+  sound.playStreetsOfCairo(true);
+});
+btnSolPortrait?.addEventListener('click', () => {
+  sound.unlock();
+  solPortraitClickCount += 1;
+  if (solPortraitClickCount >= 5) {
+    solPortraitClickCount = 0;
+    const enabled = engine.toggleCongressmanMode();
+    if (solPortraitCaption) {
+      solPortraitCaption.textContent = enabled
+        ? '🏛️ 1893 Mode Activated!'
+        : 'Rep. Sol Bloom (1923)';
+    }
+    syncUI();
+  } else if (solPortraitClickCount >= 3) {
+    sound.playGavel('short');
+    if (solPortraitCaption) {
+      solPortraitCaption.textContent = `Keep tapping… (${solPortraitClickCount}/5)`;
+    }
+  } else {
+    sound.playBounce('asphalt', 0.5);
+  }
+});
+
+titleLogoImg?.addEventListener('click', () => {
+  sound.unlock();
+  titleLogoClickCount += 1;
+  if (titleLogoClickCount >= 5) {
+    titleLogoClickCount = 0;
+    engine.toggleCongressmanMode();
+  }
+});
+
 btnRpsRock?.addEventListener('click', () => {
   sound.unlock();
   engine.playRpsRound('rock');
@@ -392,6 +462,7 @@ btnWaterBreak.addEventListener('click', () => {
   closeMobileMenu();
   if (controlsModalOpen) toggleControlsModal(false);
   if (pitcherModalOpen) togglePitcherModal(false);
+  if (solPlaqueModalOpen) toggleSolPlaqueModal(false);
   engine.togglePauseWaterBreak();
 });
 
@@ -481,24 +552,39 @@ btnBatterReady?.addEventListener('click', (e) => {
   engine.signalBatterReady();
 });
 
-// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals, RPS keys
+// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals, RPS keys, Secret "BLOOM"/"1893" code
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
     return;
   }
+
+  // Secret cheat code detector: type "BLOOM" or "1893" to toggle 1893 Congressman Mode!
+  if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key && e.key.length === 1) {
+    const ch = e.key.toUpperCase();
+    if (/^[A-Z0-9]$/.test(ch)) {
+      secretCodeBuffer = (secretCodeBuffer + ch).slice(-8);
+      if (secretCodeBuffer.endsWith('BLOOM') || secretCodeBuffer.endsWith('1893')) {
+        secretCodeBuffer = '';
+        sound.unlock();
+        engine.toggleCongressmanMode();
+      }
+    }
+  }
+
   if (e.code === 'KeyH' || (e.code === 'Slash' && e.shiftKey)) {
     e.preventDefault();
     toggleControlsModal();
   } else if (e.code === 'KeyM') {
     e.preventDefault();
     toggleSoundMute();
-  } else if (e.code === 'Escape' && (controlsModalOpen || pitcherModalOpen)) {
+  } else if (e.code === 'Escape' && (controlsModalOpen || pitcherModalOpen || solPlaqueModalOpen)) {
     e.preventDefault();
     e.stopImmediatePropagation();
     controlsModalOpen = false;
     pitcherModalOpen = false;
+    solPlaqueModalOpen = false;
     syncUI();
-  } else if (!controlsModalOpen && !pitcherModalOpen && engine.state === 'RPS_SHOOT' && engine.rps && !e.repeat) {
+  } else if (!controlsModalOpen && !pitcherModalOpen && !solPlaqueModalOpen && engine.state === 'RPS_SHOOT' && engine.rps && !e.repeat) {
     if (engine.rps.phase === 'THROWING') {
       if (e.code === 'Digit1' || e.code === 'KeyR') {
         e.preventDefault();
@@ -547,11 +633,12 @@ function checkModalGamepadShortcuts(dt) {
     return;
   }
   const f = input.frame;
-  if (controlsModalOpen || pitcherModalOpen) {
+  if (controlsModalOpen || pitcherModalOpen || solPlaqueModalOpen) {
     if (f.justPressedB) {
       modalGamepadCooldown = 0.35;
       controlsModalOpen = false;
       pitcherModalOpen = false;
+      solPlaqueModalOpen = false;
       syncUI();
     }
     return;
@@ -583,7 +670,7 @@ function loop(now) {
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
-  if (!controlsModalOpen && !pitcherModalOpen) {
+  if (!controlsModalOpen && !pitcherModalOpen && !solPlaqueModalOpen) {
     engine.update(rawDt);
   } else {
     input.poll();
@@ -614,6 +701,17 @@ const sceneParam = params.get('scene');
 if (sceneParam) {
   if (sceneParam === 'controls') {
     toggleControlsModal(true);
+  } else if (sceneParam === 'plaque') {
+    toggleSolPlaqueModal(true);
+  } else if (sceneParam === '1893') {
+    engine.solBloom.setCongressmanMode(true, null, { announce: false });
+    engine.homeTeamIndex = engine.cpuTeamIndex;
+    engine.awayTeamIndex = engine.userTeamIndex;
+    engine._startHalfInning(true);
+    engine.backgroundLife.solStroller.active = true;
+    engine.backgroundLife.solStroller.x = 640;
+    engine.backgroundLife.solStroller.vx = 34;
+    engine.solBloom.triggerCameo('1893 SHOWMAN MODE!!', { playRiff: false, force: true });
   } else if (sceneParam === 'atbat') {
     engine.homeTeamIndex = engine.cpuTeamIndex;
     engine.awayTeamIndex = engine.userTeamIndex;

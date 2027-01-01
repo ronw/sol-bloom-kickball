@@ -65,6 +65,7 @@
           <div class="title-logo-wrap">
             <h1 class="sr-only">Sol Bloom Kickball</h1>
             <img
+              id="title-logo-img"
               src="assets/logo.png"
               alt="Sol Bloom Kickball"
               class="title-logo-img"
@@ -219,6 +220,43 @@
           <div class="modal-actions">
             <button id="btn-play-again" class="primary-btn">🔄 Play Another Game<span class="kb-hint"> [Space]</span></button>
             <a href="roster-editor.html" class="secondary-btn">🧢 Tweak Roster</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- NYC Parks Historical Plaque / Sol Bloom Vintage Card Modal -->
+      <div id="modal-sol-bloom" class="modal-overlay" hidden>
+        <div class="modal-card sol-plaque-card">
+          <div class="badge-tag sol-parks-badge">NYC PARKS HISTORICAL PLAQUE • EST. 1949</div>
+          <div class="sol-card-body">
+            <div class="sol-portrait-col">
+              <button id="btn-sol-portrait" type="button" class="sol-portrait-btn" title="Portrait of Rep. Sol Bloom (1923, Library of Congress)">
+                <img src="assets/sol-bloom.jpg" alt="Rep. Sol Bloom (1923)" class="sol-portrait-img" />
+              </button>
+              <div id="sol-portrait-caption" class="sol-portrait-caption">Rep. Sol Bloom (1923)</div>
+              <div id="sol-mode-status" class="sol-mode-status" hidden>🏛️ 1893 Congressman Mode: ON</div>
+            </div>
+            <div class="sol-bio-col">
+              <h2>Sol Bloom <span class="sol-years">(1870–1949)</span></h2>
+              <p class="sol-tagline">
+                Entertainment impresario, sheet-music publisher, and 14-term Upper West Side Congressman — the namesake of this playground at Columbus Ave &amp; W. 91st St.
+              </p>
+              <div class="sol-stats-grid">
+                <div class="sol-stat"><span>Nickname</span><strong>"The Music Man"</strong></div>
+                <div class="sol-stat"><span>House Tenure</span><strong>14 Terms (1923–1949)</strong></div>
+                <div class="sol-stat"><span>Greatest Hit</span><strong>Wrote "The Streets of Cairo" (1893 World's Fair)</strong></div>
+                <div class="sol-stat"><span>Clutch Plays</span><strong>Steered Lend-Lease &amp; helped found the UN</strong></div>
+                <div class="sol-stat"><span>Signature Look</span><strong>Pince-nez glasses on a black silk ribbon</strong></div>
+                <div class="sol-stat"><span>Playground Tip</span><strong>Watch the sidewalk — he still strolls by!</strong></div>
+              </div>
+              <p class="sol-credit">
+                Public-domain 1923 portrait via <a href="https://en.wikipedia.org/wiki/Sol_Bloom" target="_blank" rel="noopener noreferrer">Wikipedia / Library of Congress</a>.
+              </p>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button id="btn-sol-tune" type="button" class="primary-btn alt-btn">🎵 Play "Streets of Cairo" (1893)</button>
+            <button id="btn-close-sol-plaque" type="button" class="primary-btn">✅ Back to Playground<span class="kb-hint"> [Esc]</span></button>
           </div>
         </div>
       </div>

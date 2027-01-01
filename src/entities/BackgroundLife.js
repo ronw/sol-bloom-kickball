@@ -24,8 +24,10 @@ const PARENT_PALETTES = [
 ];
 
 const TODDLER_PALETTES = [
-  { skin: '#8d5838', hairStyle: 'afroPuffs', hairColor: '#1b1716', topStyle: 'striped', topColor: '#facc15', topAccent: '#fef9c3', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#ef4444' },
-  { skin: '#ecc5a8', hairStyle: 'curls', hairColor: '#7c4728', hat: 'bucket', hatColor: '#38bdf8', topStyle: 'tee', topColor: '#fb7185', bottomStyle: 'shorts', bottomColor: '#16a34a', shoeColor: '#facc15' }
+  // Mikey (4yo boy, Matt N & Elle's wild little brother)
+  { skin: '#eac09e', hairStyle: 'messy', hairColor: '#4a3121', hat: 'capBackward', hatColor: '#ef4444', topStyle: 'striped', topColor: '#ef4444', topAccent: '#fef08a', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#f97316' },
+  // Lina (3.5yo girl, Jonny Dave's little sister & Coach J's daughter)
+  { skin: '#e8be9e', hairStyle: 'pigtails', hairColor: '#3f2a1d', hat: 'none', hatColor: '#f472b6', topStyle: 'tee', topColor: '#fb7185', topAccent: '#fff1f2', bottomStyle: 'shorts', bottomColor: '#38bdf8', shoeColor: '#facc15' }
 ];
 
 export class BackgroundLife {
@@ -157,6 +159,57 @@ export class BackgroundLife {
       cooldown: 4,
       appearance: { skin: '#eac09e', hairStyle: 'short', hairColor: '#44403c', topStyle: 'hoodie', topColor: '#0284c7', bottomStyle: 'jeans', bottomColor: '#1e293b', shoeColor: '#e2e8f0' }
     };
+
+    // Rare Easter-egg cameo: Congressman Sol Bloom strolling past the sidewalk gate!
+    this.solStroller = {
+      x: -140,
+      y: 980,
+      vx: 34,
+      active: false,
+      cooldown: 95 + Math.random() * 145,
+      hatTipTimer: 0,
+      noteTimer: 0,
+      appearance: {
+        skin: '#f0ccb0',
+        hairStyle: 'short',
+        hairColor: '#cbd5e1',
+        topStyle: 'buttonShirt',
+        topColor: '#292524',
+        bottomStyle: 'jeans',
+        bottomColor: '#1c1917',
+        shoeColor: '#0c0a09'
+      }
+    };
+    this.solNotes = [];
+  }
+
+  hitTestSolStroller(wx, wy) {
+    if (!this.solStroller?.active) return false;
+    const dx = wx - this.solStroller.x;
+    const dy = wy - (this.solStroller.y - 44);
+    return Math.hypot(dx, dy) <= 52;
+  }
+
+  isSolNearOpenGate() {
+    if (!this.solStroller?.active) return false;
+    return Math.abs(this.solStroller.x - GATE_ENTRY_SPOT.x) <= 260;
+  }
+
+  tipSolHat() {
+    if (!this.solStroller?.active) return;
+    this.solStroller.hatTipTimer = 1.65;
+    const glyphs = ['♪', '♫', '♬'];
+    for (let i = 0; i < 6; i++) {
+      this.solNotes.push({
+        x: this.solStroller.x + (Math.random() - 0.5) * 32,
+        y: this.solStroller.y - 92 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -30 - Math.random() * 24,
+        glyph: glyphs[i % glyphs.length],
+        life: 1.3 + Math.random() * 0.5,
+        maxLife: 1.8
+      });
+    }
   }
 
   /**
@@ -201,7 +254,7 @@ export class BackgroundLife {
     return true;
   }
 
-  update(dt, { isGettingDark = false, isNight = false, ball = null, paused = false } = {}) {
+  update(dt, { isGettingDark = false, isNight = false, ball = null, paused = false, congressmanMode = false } = {}) {
     this.time += dt;
     if (!paused && this.interferenceCooldown > 0) this.interferenceCooldown -= dt;
 
@@ -409,6 +462,60 @@ export class BackgroundLife {
         this.dogWalker.x = goRight ? -120 : 2040;
         this.dogWalker.vx = goRight ? 44 : -44;
       }
+    }
+
+    // 6b. Sol Bloom Sidewalk Cameo (dapper 1940s Congressman strolling past the gate!)
+    const sol = this.solStroller;
+    if (sol) {
+      if (sol.hatTipTimer > 0) sol.hatTipTimer = Math.max(0, sol.hatTipTimer - dt);
+      if (sol.active) {
+        sol.x += sol.vx * dt;
+        sol.noteTimer -= dt;
+        if (sol.noteTimer <= 0) {
+          sol.noteTimer = 1.15 + Math.random() * 0.7;
+          this.solNotes.push({
+            x: sol.x + (Math.random() - 0.5) * 16,
+            y: sol.y - 90,
+            vx: -sol.vx * 0.25 + (Math.random() - 0.5) * 10,
+            vy: -18 - Math.random() * 12,
+            glyph: Math.random() < 0.5 ? '♪' : '♫',
+            life: 1.5,
+            maxLife: 1.5
+          });
+        }
+        if (sol.x > 2060 || sol.x < -160) {
+          sol.active = false;
+          sol.cooldown = congressmanMode
+            ? (45 + Math.random() * 45)
+            : (180 + Math.random() * 160);
+        }
+      } else {
+        sol.cooldown -= dt * (congressmanMode ? 1.8 : 1.0);
+        if (sol.cooldown <= 0) {
+          // Even when the timer expires in normal play, only a ~40% chance he strolls by (otherwise defer)
+          if (congressmanMode || Math.random() < 0.40) {
+            sol.active = true;
+            const goRight = Math.random() < 0.55;
+            sol.x = goRight ? -110 : 2030;
+            sol.vx = goRight ? 34 : -34;
+            sol.hatTipTimer = 0;
+            sol.noteTimer = 0.5;
+          } else {
+            sol.cooldown = 75 + Math.random() * 95;
+          }
+        }
+      }
+    }
+
+    for (let i = this.solNotes.length - 1; i >= 0; i--) {
+      const n = this.solNotes[i];
+      n.life -= dt;
+      if (n.life <= 0) {
+        this.solNotes.splice(i, 1);
+        continue;
+      }
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
     }
 
     // 7. Update particles (chalk puffs, leaves, sparkles)
@@ -672,6 +779,128 @@ export class BackgroundLife {
       });
     }
 
+    // Congressman Sol Bloom Sidewalk Cameo (1940s suit, fedora, pince-nez & walking cane!)
+    if (this.solStroller?.active) {
+      const sol = this.solStroller;
+      const dir = sol.vx >= 0 ? 1 : -1;
+      const walkAnimTime = this.time * 0.45;
+      list.push({
+        y: sol.y,
+        draw: (ctx) => {
+          ctx.save();
+          drawCharacter(ctx, {
+            x: sol.x,
+            y: sol.y,
+            kind: 'parent',
+            appearance: sol.appearance,
+            facing: dir,
+            anim: 'run',
+            animTime: walkAnimTime,
+            shadowStretch,
+            shadowAngle
+          });
+
+          // Match KidRenderer's exact parent transform: roleScale = 1.62, bob, facing flip!
+          // Parent metrics: legLen=14.2, torsoH=17.2, headR=9.8 -> hipY=-15.7, torsoTop=-31.4, headY=-39.6
+          const roleScale = 1.62;
+          const bob = Math.abs(Math.cos(walkAnimTime * 15)) * 2.4;
+          const torsoTop = -31.4;
+          const headY = -39.6;
+          const headR = 9.8;
+
+          ctx.translate(sol.x, sol.y);
+          ctx.scale(roleScale, roleScale);
+          ctx.translate(0, -bob);
+          ctx.scale(dir, 1);
+
+          // White dress shirt V-neck & vintage burgundy bow tie on his collar
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.moveTo(-2.5, torsoTop + 0.5);
+          ctx.lineTo(4.2, torsoTop + 0.5);
+          ctx.lineTo(1.2, torsoTop + 7.2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#b91c1c';
+          ctx.strokeStyle = '#1d2228';
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(-2.2, torsoTop + 0.6);
+          ctx.lineTo(1.2, torsoTop + 2.3);
+          ctx.lineTo(-2.2, torsoTop + 4.0);
+          ctx.closePath();
+          ctx.moveTo(4.6, torsoTop + 0.6);
+          ctx.lineTo(1.2, torsoTop + 2.3);
+          ctx.lineTo(4.6, torsoTop + 4.0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Signature pince-nez glasses over his eyes + black silk ribbon draped to lapel
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.arc(3.2, headY - 0.5, 2.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(6.8, headY - 0.5, 1.9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(5.1, headY - 1.2);
+          ctx.lineTo(5.4, headY - 1.2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(1.2, headY + 0.8);
+          ctx.quadraticCurveTo(-2.4, headY + 6.5, -1.2, torsoTop + 5.5);
+          ctx.stroke();
+
+          // Dapper 1940s fedora seated cleanly on top of his head (tips forward when clicked or on Gate HR!)
+          const tipAmt = sol.hatTipTimer > 0 ? Math.sin(Math.min(1, sol.hatTipTimer / 1.65) * Math.PI) : 0;
+          ctx.save();
+          ctx.translate(tipAmt * 3.5, headY - headR + 1.8 - tipAmt * 6.5);
+          ctx.rotate(tipAmt * 0.42);
+          ctx.fillStyle = '#292524';
+          ctx.strokeStyle = '#1d2228';
+          ctx.lineWidth = 1.1;
+          // Brim
+          ctx.beginPath();
+          ctx.ellipse(0.5, 1.6, 11.8, 2.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Crown
+          ctx.beginPath();
+          ctx.roundRect(-7.2, -5.8, 14.4, 7.6, [3.5, 3.5, 1, 1]);
+          ctx.fill();
+          ctx.stroke();
+          // Gold hatband
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(-7.0, -0.6, 14.0, 1.9);
+          ctx.restore();
+
+          // Swinging walking cane held in front hand down to the sidewalk
+          const caneSwing = Math.sin(walkAnimTime * 15) * 3.2;
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 1.7;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(7.2, -18.5);
+          ctx.lineTo(11.2 + caneSwing * 0.45, 0.5);
+          ctx.stroke();
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(6.0, -18.8, 1.9, Math.PI, 0);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      });
+    }
+
     // Pigeons
     for (const pig of this.pigeons) {
       list.push({
@@ -709,6 +938,24 @@ export class BackgroundLife {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y - (pt.z || 0), pt.r, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating musical notes trailing Congressman Sol Bloom
+    if (this.solNotes.length > 0) {
+      ctx.save();
+      ctx.font = '800 18px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const n of this.solNotes) {
+        const alpha = Math.max(0, n.life / n.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(41, 24, 10, 0.78)';
+        ctx.strokeText(n.glyph, n.x, n.y);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(n.glyph, n.x, n.y);
+      }
       ctx.restore();
     }
   }

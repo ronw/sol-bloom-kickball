@@ -28,18 +28,20 @@ import { BackgroundLife } from '../entities/BackgroundLife.js';
 import { LightingSystem, TIME_PHASES } from '../ui/LightingSystem.js';
 import { BannerOverlay } from '../ui/BannerOverlay.js';
 import { ChalkScoreboard } from '../ui/ChalkScoreboard.js';
+import { SolBloomEasterEgg } from '../ui/SolBloomEasterEgg.js';
 import { PITCH_TYPES, PITCH_BAR_LAYOUT, renderWorldTacticalOverlays, renderActiveRoleBadge, renderScreenHUD } from '../ui/HUDRenderer.js';
 
 const BASE_COORDS = [BASES.home, BASES.first, BASES.second, BASES.third, BASES.home];
 
 export class GameEngine {
-  constructor({ canvas, bgImage, input, sound, onUIChange }) {
+  constructor({ canvas, bgImage, input, sound, onUIChange, onOpenSolPlaque }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.bgImage = bgImage;
     this.input = input;
     this.sound = sound;
     this.onUIChange = onUIChange || (() => {});
+    this.onOpenSolPlaque = onOpenSolPlaque || (() => {});
 
     this.ball = new BallPhysics();
     this.battingController = new BattingController();
@@ -47,6 +49,7 @@ export class GameEngine {
     this.banners = new BannerOverlay();
     this.chalkScoreboard = new ChalkScoreboard();
     this.backgroundLife = new BackgroundLife();
+    this.solBloom = new SolBloomEasterEgg({ sound: this.sound });
 
     this.animTime = 0;
     this.state = 'TITLE'; // 'TITLE' | 'RPS_SHOOT' | 'BATTER_READY' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
@@ -122,14 +125,18 @@ export class GameEngine {
       animTimer: 0
     };
 
-    // Shuffle all 20+ kids; assign 8 per team, keep remaining 4+ in reservePool for mid-game arrivals!
-    const shuffled = [...kids].sort(() => Math.random() - 0.5);
-    const teamAKids = shuffled.slice(0, 8);
-    const teamBKids = shuffled.slice(8, 16);
-    this.reservePool = shuffled.slice(16);
+    // Keep playground regulars prioritized in the active rotation while mixing in random playground drop-ins!
+    const regulars = kids.filter((k) => k.isRegular).sort(() => Math.random() - 0.5);
+    const dropIns = kids.filter((k) => !k.isRegular).sort(() => Math.random() - 0.5);
+    const ordered = [...regulars, ...dropIns];
+    const starting16 = ordered.slice(0, 16).sort(() => Math.random() - 0.5);
+    const teamAKids = starting16.slice(0, 8);
+    const teamBKids = starting16.slice(8, 16);
+    this.reservePool = ordered.slice(16);
 
     const pickBestPitcherId = (roster) => {
-      const sorted = [...roster].sort((a, b) => (b.stats?.pitching || 5) - (a.stats?.pitching || 5));
+      const score = (k) => (k.stats?.pitching || 5) + (k.preferredPositions?.includes('P') ? 3 : 0);
+      const sorted = [...roster].sort((a, b) => score(b) - score(a));
       return sorted[0]?.id || null;
     };
     const makeStamina = (roster) => Object.fromEntries(roster.map((k) => [k.id, 100]));
@@ -234,10 +241,22 @@ export class GameEngine {
       this._spawnHalfInningPositions();
       const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
       if (this.ball.mode === 'held') this.ball.attachTo(pitcher);
-      this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, `NEW PITCHER: ${pitcher.kid.name.toUpperCase()}!`, '#38bdf8');
+      const swapLabel = this.solBloom.congressmanMode
+        ? `LEND-LEASE: ${pitcher.kid.name.toUpperCase()}!`
+        : `NEW PITCHER: ${pitcher.kid.name.toUpperCase()}!`;
+      this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, swapLabel, '#38bdf8');
+      if (this.solBloom.congressmanMode) {
+        this.banners.showBanner('🏛️ LEND-LEASE!', `Fresh arm ${pitcher.kid.name} takes the mound!`, 'info', 2.0);
+      }
     }
     this.onUIChange();
     return true;
+  }
+
+  toggleCongressmanMode() {
+    const enabled = this.solBloom.toggleCongressmanMode(this.banners);
+    this.onUIChange();
+    return enabled;
   }
 
   cycleUserDefensiveShift(dir = 1) {
@@ -375,6 +394,7 @@ export class GameEngine {
     this.outs = 0;
     this.autoWaterBreaksUsed = 0;
     this.isPausedWaterBreak = false;
+    this.solBloom.resetMatchTracking();
     this._startHalfInning(true);
     this.banners.showBanner('PLAY BALL!!', `${resultMsg} • ${this.lighting.preset.label}`, 'info', 3.0);
     this._coachSay('playBall', 'short');
@@ -534,14 +554,52 @@ export class GameEngine {
     const shiftId = fieldTeamIdx === this.userTeamIndex ? DEFENSIVE_SHIFTS[this.userShiftIndex].id : 'standard';
     const formation = getDefensiveFormation(fieldingTeam.roster.length, shiftId);
 
-    // Ensure the team's designated Pitcher is placed on the 'P' slot!
+    // Ensure the team's designated Pitcher is placed on the 'P' slot, and honor preferredPositions!
     const designatedPitcher = this.getActivePitcher(fieldingTeam);
-    const orderedRoster = designatedPitcher
-      ? [designatedPitcher, ...fieldingTeam.roster.filter((k) => k.id !== designatedPitcher.id)]
+    const nonPitchers = designatedPitcher
+      ? fieldingTeam.roster.filter((k) => k.id !== designatedPitcher.id)
       : [...fieldingTeam.roster];
 
+    const slotAssignments = new Array(formation.length).fill(null);
+    const pitcherSlotIdx = formation.findIndex((s) => s.role === 'P');
+    if (designatedPitcher && pitcherSlotIdx !== -1) {
+      slotAssignments[pitcherSlotIdx] = designatedPitcher;
+    }
+
+    const matchesPref = (role, pref) => {
+      if (pref === 'OF') return ['LF', 'LF/SS', 'CF', 'RF', 'ROV'].includes(role);
+      return role === pref;
+    };
+
+    const assignedIds = new Set(slotAssignments.filter(Boolean).map((k) => k.id));
+    // First pass: place kids with preferredPositions (stable within an inning, rotates across innings)
+    for (const kid of nonPitchers) {
+      const prefs = (kid.preferredPositions || []).filter((p) => p !== 'P');
+      if (prefs.length === 0) continue;
+      const startIdx = ((this.inning || 1) * 5 + fieldTeamIdx * 3) % prefs.length;
+      const rotatedPrefs = [...prefs.slice(startIdx), ...prefs.slice(0, startIdx)];
+      for (const pref of rotatedPrefs) {
+        const sIdx = formation.findIndex((s, i) => !slotAssignments[i] && matchesPref(s.role, pref));
+        if (sIdx !== -1) {
+          slotAssignments[sIdx] = kid;
+          assignedIds.add(kid.id);
+          break;
+        }
+      }
+    }
+
+    // Second pass: fill remaining open slots with unassigned kids
+    const remainingKids = nonPitchers.filter((k) => !assignedIds.has(k.id));
+    let remIdx = 0;
+    for (let i = 0; i < formation.length; i++) {
+      if (!slotAssignments[i]) {
+        slotAssignments[i] = remainingKids[remIdx % Math.max(1, remainingKids.length)] || fieldingTeam.roster[i % fieldingTeam.roster.length];
+        remIdx += 1;
+      }
+    }
+
     this.fielders = formation.map((slot, idx) => {
-      const kid = orderedRoster[idx % orderedRoster.length];
+      const kid = slotAssignments[idx];
       return {
         id: kid.id,
         kid,
@@ -716,7 +774,27 @@ export class GameEngine {
 
     this.lighting.update(dt);
     this.banners.update(dt);
+    this.solBloom.update(rawDt);
     this.sound.updateEveningCrickets(dt, this.lighting.phase === TIME_PHASES.STREETLIGHTS);
+
+    // Check clickable world-space Sol Bloom Easter eggs (NYC Parks Plaque & Sidewalk Sol cameo)
+    if (inputFrame.canvasTap && !['TITLE', 'RPS_SHOOT', 'GAME_OVER'].includes(this.state)) {
+      const worldPt = this._screenNormToWorld(inputFrame.canvasTap.x, inputFrame.canvasTap.y);
+      const canClickPlaque = this.camera.zoom <= 1.08 && (this.isPausedWaterBreak || this.state !== 'BALL_IN_PLAY');
+      if (canClickPlaque && this.solBloom.hitTestPlaque(worldPt.x, worldPt.y)) {
+        inputFrame.canvasTap = null;
+        inputFrame.quickTap = null;
+        this.onOpenSolPlaque();
+      } else if (this.backgroundLife.hitTestSolStroller(worldPt.x, worldPt.y)) {
+        inputFrame.canvasTap = null;
+        inputFrame.quickTap = null;
+        this.backgroundLife.tipSolHat();
+        this.solBloom.triggerCameo(
+          this.solBloom.congressmanMode ? 'GOOD DAY, CONSTITUENT!!' : 'SPLENDID AFTERNOON FOR KICKBALL!!',
+          { playRiff: true, force: true }
+        );
+      }
+    }
 
     if (this.coachEntity.animTimer > 0) {
       this.coachEntity.animTimer -= dt;
@@ -734,7 +812,8 @@ export class GameEngine {
         isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
         isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
         ball: null,
-        paused: true
+        paused: true,
+        congressmanMode: this.solBloom.congressmanMode
       });
       return;
     }
@@ -745,7 +824,8 @@ export class GameEngine {
       this.backgroundLife.update(dt, {
         isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
         isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
-        ball: null
+        ball: null,
+        congressmanMode: this.solBloom.congressmanMode
       });
       return;
     }
@@ -754,7 +834,8 @@ export class GameEngine {
     const bgEvents = this.backgroundLife.update(dt, {
       isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
       isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
-      ball: this.ball
+      ball: this.ball,
+      congressmanMode: this.solBloom.congressmanMode
     });
     for (const ev of bgEvents) {
       if (ev.type === 'toddlerEnteredField') {
@@ -1568,14 +1649,24 @@ export class GameEngine {
       } else if (ev.type === 'swishHomeRun') {
         this.sound.playSwish();
         this.backgroundLife.spawnSwishSparkles(ev.hoop.rimX, ev.hoop.rimY, ev.hoop.rimZ);
+        this.solBloom.triggerCameo('NOTHING BUT NET — SPLENDID!!', { playRiff: true, force: true });
         this._awardAutomaticHomeRun('swishHR', `NOTHING BUT NET!! (${ev.hoop.name})`);
         return;
       } else if (ev.type === 'gapHomeRun') {
         this.sound.playFanfare();
+        if (ev.gap.id === 'bottom_open_gate' && this.backgroundLife.isSolNearOpenGate()) {
+          this.backgroundLife.tipSolHat();
+          this.solBloom.triggerCameo('RIGHT PAST THE CONGRESSMAN!!', { playRiff: true, force: true });
+        } else if (this.solBloom.congressmanMode || Math.random() < 0.5) {
+          this.solBloom.triggerCameo(null, { playRiff: true });
+        }
         this._awardAutomaticHomeRun('homeRun', `ROLLED THROUGH THE ${ev.gap.label.toUpperCase()}!`);
         return;
       } else if (ev.type === 'overFenceHomeRun') {
         this.sound.playFanfare();
+        if (this.solBloom.congressmanMode || Math.random() < 0.45) {
+          this.solBloom.triggerCameo(null, { playRiff: true });
+        }
         this._awardAutomaticHomeRun('homeRun', 'OVER THE CHAIN-LINK FENCE!');
         return;
       } else if (ev.type === 'fenceBounce') {
@@ -2059,9 +2150,18 @@ export class GameEngine {
       this.screenShake = 6.5;
       this._spawnImpactRing(fielder.x, fielder.y, '#fb923c', 65);
       const srcLabel = (this.ball.caromSource || 'fence').toUpperCase();
-      this.banners.showBanner('CAROM CATCH — OUT!!', `${fielder.kid.name} snagged it off the ${srcLabel} before it touched ground!`, 'carom', 2.3);
+      const caromTitle = this.solBloom.congressmanMode ? '🏛️ VETOED — CAROM OUT!!' : 'CAROM CATCH — OUT!!';
+      this.banners.showBanner(caromTitle, `${fielder.kid.name} snagged it off the ${srcLabel} before it touched ground!`, 'carom', 2.3);
       this._coachSay('caromOut', 'double');
+      this.solBloom.triggerCameo(
+        this.solBloom.congressmanMode ? 'VETOED BY THE HOUSE!!' : 'WHAT A CAROM!!',
+        { playRiff: true }
+      );
     } else {
+      if (this.solBloom.congressmanMode && fielder.diveTimer > 0) {
+        this._spawnFloatingCallout(fielder.x, fielder.y - 54, '🏛️ VETOED!!', '#fde047');
+        this.solBloom.triggerCameo('MOTION VETOED!!', { playRiff: true });
+      }
       this._coachSay('out', 'short');
     }
 
@@ -2414,13 +2514,18 @@ export class GameEngine {
     // Sol Bloom 5-Foul Rule: first 2 fouls can count as strikes; 5th total foul is an Out!
     if (this.fouls >= 5) {
       this._coachSay('foulOut', 'double');
-      this.banners.showBanner('5TH FOUL — OUT!!', 'Sol Bloom 5-Foul Limit reached!', 'info', 2.0);
+      const foulOutTitle = this.solBloom.congressmanMode ? '🏛️ FILIBUSTER ENDED — OUT!!' : '5TH FOUL — OUT!!';
+      this.banners.showBanner(foulOutTitle, 'Sol Bloom 5-Foul Limit reached!', 'info', 2.0);
       this._recordOutAndQueueNext('FIFTH FOUL — OUT!');
       return;
     }
 
     if (this.strikes < 2) {
       this.strikes += 1;
+    }
+
+    if (this.solBloom.congressmanMode && this.fouls >= 3) {
+      this._spawnFloatingCallout(BASES.home.x - 40, BASES.home.y - 68, `🏛️ FILIBUSTER!! (${this.fouls}/5)`, '#fde047');
     }
 
     if (kind === 'bunt') {
@@ -2533,7 +2638,18 @@ export class GameEngine {
 
   _addRunsToBattingTeam(runs) {
     const team = this.getBattingTeam();
+    const opp = this.getFieldingTeam();
     team.score += runs;
+    if (
+      this.solBloom.congressmanMode &&
+      opp &&
+      team.score - opp.score >= 5 &&
+      this.solBloom.landslideAnnouncedForTeam !== team.name
+    ) {
+      this.solBloom.landslideAnnouncedForTeam = team.name;
+      this.banners.showBanner('🏛️ LANDSLIDE!!', `${team.name} opens up a ${team.score - opp.score}-run lead!`, 'homeRun', 2.4);
+      this.solBloom.triggerCameo('A LANDSLIDE VICTORY!!', { playRiff: true });
+    }
     this.onUIChange();
   }
 
@@ -2549,7 +2665,15 @@ export class GameEngine {
       const home = this.teams[this.homeTeamIndex];
       const away = this.teams[this.awayTeamIndex];
       if (home.score > away.score) {
-        this._finishGame('WALK-OFF VICTORY IN LAST LICKS!!');
+        this.solBloom.triggerCameo(
+          this.solBloom.congressmanMode ? 'UNANIMOUS VICTORY!!' : 'WALK-OFF SHOWMANSHIP!!',
+          { playRiff: true, force: true }
+        );
+        this._finishGame(
+          this.solBloom.congressmanMode
+            ? '🏛️ UNANIMOUS WALK-OFF VICTORY!!'
+            : 'WALK-OFF VICTORY IN LAST LICKS!!'
+        );
         return true;
       }
     }
@@ -2883,6 +3007,13 @@ export class GameEngine {
     // 1b. World-space Sidewalk Chalk Scoreboard on the asphalt promenade below hopscotch
     this.chalkScoreboard.render(ctx, this);
 
+    // 1c. World-space NYC Parks "Sol Bloom Playground" Historical Plaque on bottom fence (west of gate)
+    const isWaterBreakView = this.isPausedWaterBreak || this.state === 'AUTO_WATER_BREAK';
+    this.solBloom.renderWorldPlaque(ctx, this.animTime, {
+      isWaterBreak: isWaterBreakView,
+      isLivePlay: !this.isPausedWaterBreak && this.state === 'BALL_IN_PLAY'
+    });
+
     // 2. World-space tactical overlays (Minimum-kick bunt line, aim arrow, smooth-roll meter, base/peg prompts)
     renderWorldTacticalOverlays(ctx, this);
 
@@ -3009,7 +3140,7 @@ export class GameEngine {
         animTime: this.animTime,
         shadowStretch,
         shadowAngle,
-        label: 'Coach'
+        label: this.coachConfig?.name || 'Coach J'
       })
     });
 
@@ -3054,8 +3185,8 @@ export class GameEngine {
       ctx.restore();
     }
 
-    // 6. Afternoon -> Golden Hour -> Dusk -> Lit Windows & Streetlights Overlay!
-    this.lighting.renderWorldLighting(ctx);
+    // 6. Afternoon -> Golden Hour -> Dusk -> Lit Windows & Streetlights Overlay (+ 1893 Sepia Mode!)
+    this.lighting.renderWorldLighting(ctx, { congressmanMode: this.solBloom.congressmanMode });
 
     // 7. Coach's world-space speech bubble
     this.banners.renderCoachBubble(ctx, this.coachEntity.x, this.coachEntity.y);
@@ -3067,6 +3198,9 @@ export class GameEngine {
       renderScreenHUD(ctx, this);
     }
     this.banners.renderScreenBanner(ctx, this.isPausedWaterBreak);
+
+    // 9. Sol Bloom "Toasty!" Cameo Pop-In & 1893 Congressman Mode Badge
+    this.solBloom.renderScreenOverlay(ctx, this.state === 'TITLE');
   }
 }
 

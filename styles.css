@@ -1013,3 +1013,176 @@ kbd {
     font-size: 12.5px;
   }
 }
+
+/* Sol Bloom NYC Parks Historical Plaque Modal & Easter Egg Styles */
+.sol-plaque-card {
+  max-width: min(760px, 94vw);
+  background: linear-gradient(155deg, rgba(16, 62, 37, 0.96), rgba(12, 38, 26, 0.97)) !important;
+  border: 3px solid #facc15 !important;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.68), inset 0 0 0 2px rgba(254, 240, 138, 0.28) !important;
+  text-align: left;
+}
+
+.sol-parks-badge {
+  background: rgba(250, 204, 21, 0.16) !important;
+  color: #fde047 !important;
+  border-color: rgba(250, 204, 21, 0.5) !important;
+}
+
+.sol-card-body {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  margin: 12px 0 16px;
+}
+
+.sol-portrait-col {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.sol-portrait-btn {
+  width: 158px;
+  height: 204px;
+  padding: 5px;
+  border-radius: 50%;
+  border: 4px solid #facc15;
+  background: #451a03;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 0 2px #92400e;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sol-portrait-btn:hover {
+  transform: scale(1.03) rotate(-1.5deg);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58), 0 0 14px rgba(250, 204, 21, 0.45);
+}
+
+.sol-portrait-btn:active {
+  transform: scale(0.96);
+}
+
+.sol-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  border-radius: 50%;
+  filter: sepia(0.45) contrast(1.06);
+  display: block;
+}
+
+.sol-portrait-caption {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  text-align: center;
+}
+
+.sol-mode-status {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #451a03;
+  background: #fde047;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-align: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.sol-bio-col {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sol-bio-col h2 {
+  margin: 0 0 6px;
+  color: #fef9c3;
+  font-size: clamp(22px, 2.8vw, 30px);
+}
+
+.sol-years {
+  font-size: 0.68em;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.sol-tagline {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #dcfce7;
+}
+
+.sol-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sol-stat {
+  background: rgba(6, 28, 18, 0.62);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sol-stat span {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fde047;
+}
+
+.sol-stat strong {
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: #f8fafc;
+}
+
+.sol-credit {
+  margin: 0;
+  font-size: 11.5px;
+  color: #bbf7d0;
+}
+
+.sol-credit a {
+  color: #fde047;
+  text-decoration: underline;
+}
+
+.title-logo-img {
+  cursor: pointer;
+}
+
+/* Secret 1893 Congressman Mode: warm archival sepia film grade on the game canvas */
+#game-canvas.congressman-mode {
+  filter: sepia(0.56) contrast(1.05) brightness(0.97) saturate(0.96);
+  transition: filter 0.35s ease;
+}
+
+@media (max-width: 680px), (max-height: 500px) {
+  .sol-card-body {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .sol-portrait-btn {
+    width: 112px;
+    height: 142px;
+  }
+
+  .sol-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
