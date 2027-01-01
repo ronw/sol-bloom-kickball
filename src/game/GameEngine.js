@@ -130,8 +130,9 @@ export class GameEngine {
     const dropIns = kids.filter((k) => !k.isRegular).sort(() => Math.random() - 0.5);
     const ordered = [...regulars, ...dropIns];
     const starting16 = ordered.slice(0, 16).sort(() => Math.random() - 0.5);
-    const teamAKids = starting16.slice(0, 8);
-    const teamBKids = starting16.slice(8, 16);
+    const splitIdx = Math.ceil(starting16.length / 2);
+    const teamAKids = starting16.slice(0, splitIdx);
+    const teamBKids = starting16.slice(splitIdx);
     this.reservePool = ordered.slice(16);
 
     const pickBestPitcherId = (roster) => {
@@ -193,6 +194,9 @@ export class GameEngine {
     this.baseOccupants = { 1: null, 2: null, 3: null };
     this.runners = [];
     this.fielders = [];
+    this.coachFielder = null;
+    this.isCoachFielding = false;
+    this.coachFieldingAnnouncedTeams = new Set();
     this.selectedFielder = null;
     this.batterEntity = null;
     this.gateTraveler = null;
@@ -539,6 +543,23 @@ export class GameEngine {
     }
 
     this._prepareNextBatter();
+
+    // If the fielding team is short-handed (< 7 kids), Coach J steps into the field!
+    if (this.isCoachFielding && this.coachFielder) {
+      const fieldTeamIdx = this.half === 'top' ? this.homeTeamIndex : this.awayTeamIndex;
+      this._spawnFloatingCallout(
+        this.coachFielder.x,
+        this.coachFielder.y - 62,
+        `${(this.coachConfig?.name || 'Coach J').toUpperCase()} STEPS IN!`,
+        '#fde047'
+      );
+      if (!this.coachFieldingAnnouncedTeams.has(fieldTeamIdx)) {
+        this.coachFieldingAnnouncedTeams.add(fieldTeamIdx);
+        if (!showedLastLicks && !isFirstHalfOfGame) {
+          this._coachSay('coachFielding', 'short', null, { skipVoiceClip: true });
+        }
+      }
+    }
   }
 
   _isScheduledFinalInning() {
@@ -548,11 +569,33 @@ export class GameEngine {
     return this.inning >= this.regulationInnings;
   }
 
+  _createCoachFielderProfile() {
+    return {
+      id: this.coachConfig?.id || 'coach',
+      name: this.coachConfig?.name || 'Coach J',
+      nickname: 'Coach',
+      age: 38,
+      isCoach: true,
+      appearance: this.coachConfig?.appearance || {},
+      stats: {
+        kickPower: 7,
+        contact: 8,
+        speed: 7,
+        arm: 8,
+        pitching: 8
+      }
+    };
+  }
+
   _spawnHalfInningPositions() {
     const fieldingTeam = this.getFieldingTeam();
     const fieldTeamIdx = this.half === 'top' ? this.homeTeamIndex : this.awayTeamIndex;
     const shiftId = fieldTeamIdx === this.userTeamIndex ? DEFENSIVE_SHIFTS[this.userShiftIndex].id : 'standard';
-    const formation = getDefensiveFormation(fieldingTeam.roster.length, shiftId);
+    const needsCoachFielder = fieldingTeam.roster.length > 0 && fieldingTeam.roster.length < 7;
+    const formationCount = needsCoachFielder
+      ? Math.min(7, fieldingTeam.roster.length + 1)
+      : fieldingTeam.roster.length;
+    const formation = getDefensiveFormation(formationCount, shiftId);
 
     // Ensure the team's designated Pitcher is placed on the 'P' slot, and honor preferredPositions!
     const designatedPitcher = this.getActivePitcher(fieldingTeam);
@@ -567,9 +610,10 @@ export class GameEngine {
     }
 
     const matchesPref = (role, pref) => {
-      if (pref === 'OF') return ['LF', 'LF/SS', 'CF', 'RF', 'ROV'].includes(role);
+      if (pref === 'OF') return ['LF', 'LF/SS', 'CF', 'CF/RF', 'RF', 'ROV', 'OF'].includes(role);
       return role === pref;
     };
+    const isOutfieldRole = (role) => ['RF', 'CF', 'CF/RF', 'LF/SS', 'LF', 'OF', 'ROV'].includes(role);
 
     const assignedIds = new Set(slotAssignments.filter(Boolean).map((k) => k.id));
     // First pass: place kids with preferredPositions (stable within an inning, rotates across innings)
@@ -588,21 +632,63 @@ export class GameEngine {
       }
     }
 
-    // Second pass: fill remaining open slots with unassigned kids
+    // Second pass: fill open slots with remaining unassigned kids (prioritize Catcher & Infield for kids
+    // so if Coach J steps in, he naturally fills an outfield or remaining helper slot!)
     const remainingKids = nonPitchers.filter((k) => !assignedIds.has(k.id));
-    let remIdx = 0;
+    const openIndices = [];
+    for (let i = 0; i < formation.length; i++) {
+      if (!slotAssignments[i]) openIndices.push(i);
+    }
+    openIndices.sort((a, b) => {
+      const prio = (role) => (role === 'C' ? 0 : !isOutfieldRole(role) ? 1 : 2);
+      return prio(formation[a].role) - prio(formation[b].role);
+    });
+    for (const kid of remainingKids) {
+      const idx = openIndices.shift();
+      if (idx === undefined) break;
+      slotAssignments[idx] = kid;
+      assignedIds.add(kid.id);
+    }
+
+    // If the fielding team doesn't have enough kids (< 7), Coach J steps into an open field slot!
+    if (needsCoachFielder) {
+      const coachProfile = this._createCoachFielderProfile();
+      // Prefer an open outfield slot, then any open non-P/non-C slot
+      let coachSlotIdx = formation.findIndex((s, i) => !slotAssignments[i] && isOutfieldRole(s.role));
+      if (coachSlotIdx === -1) {
+        coachSlotIdx = formation.findIndex((s, i) => !slotAssignments[i] && s.role !== 'P' && s.role !== 'C');
+      }
+      // If only Catcher remained open because kids filled every other slot, move an outfield kid to C
+      // so Coach J patrols the outfield instead of crouching behind home plate.
+      if (coachSlotIdx === -1) {
+        const catcherIdx = formation.findIndex((s, i) => !slotAssignments[i] && s.role === 'C');
+        const swapFromIdx = formation.findIndex((s, i) => slotAssignments[i] && isOutfieldRole(s.role));
+        if (catcherIdx !== -1 && swapFromIdx !== -1) {
+          slotAssignments[catcherIdx] = slotAssignments[swapFromIdx];
+          coachSlotIdx = swapFromIdx;
+        } else if (catcherIdx !== -1) {
+          coachSlotIdx = catcherIdx;
+        }
+      }
+      if (coachSlotIdx !== -1) {
+        slotAssignments[coachSlotIdx] = coachProfile;
+      }
+    }
+
+    // Safety fallback if any slot is still unassigned (e.g. tiny custom roster < 4 kids)
     for (let i = 0; i < formation.length; i++) {
       if (!slotAssignments[i]) {
-        slotAssignments[i] = remainingKids[remIdx % Math.max(1, remainingKids.length)] || fieldingTeam.roster[i % fieldingTeam.roster.length];
-        remIdx += 1;
+        slotAssignments[i] = fieldingTeam.roster[i % fieldingTeam.roster.length];
       }
     }
 
     this.fielders = formation.map((slot, idx) => {
       const kid = slotAssignments[idx];
+      const isCoach = !!kid?.isCoach;
       return {
         id: kid.id,
         kid,
+        isCoach,
         teamIndex: fieldTeamIdx,
         role: slot.role,
         homeX: slot.x,
@@ -614,16 +700,20 @@ export class GameEngine {
         vy: 0,
         facing: slot.x > 1480 ? -1 : 1,
         anim: 'idle',
+        callAnim: null,
+        callAnimTimer: 0,
         diveTimer: 0,
         errorCooldown: 0,
         throwDelay: 0,
         routeMistakeTimer: 0,
         routeOffsetX: 0,
         routeOffsetY: 0,
-        reactionDelay: kid.age <= 7 ? 0.26 : kid.age <= 9 ? 0.18 : 0.10
+        reactionDelay: isCoach ? 0.08 : (kid.age <= 7 ? 0.26 : kid.age <= 9 ? 0.18 : 0.10)
       };
     });
 
+    this.coachFielder = this.fielders.find((f) => f.isCoach) || null;
+    this.isCoachFielding = !!this.coachFielder;
     this.selectedFielder = this.fielders[0]; // Pitcher initially
   }
 
@@ -799,6 +889,10 @@ export class GameEngine {
     if (this.coachEntity.animTimer > 0) {
       this.coachEntity.animTimer -= dt;
       if (this.coachEntity.animTimer <= 0) this.coachEntity.anim = 'idle';
+    }
+    if (this.coachFielder && this.coachFielder.callAnimTimer > 0) {
+      this.coachFielder.callAnimTimer -= dt;
+      if (this.coachFielder.callAnimTimer <= 0) this.coachFielder.callAnim = null;
     }
 
     // Update camera zoom & center smoothly
@@ -1984,6 +2078,14 @@ export class GameEngine {
   }
 
   _rollKidFieldingError(fielder, kind /* 'fly' | 'grounder' */) {
+    if (fielder.isCoach) {
+      // Coach J has steady adult hands (rare muffs only on tough dives or in the dusk!)
+      let coachProb = 0.02;
+      if (fielder.diveTimer > 0) coachProb += 0.05;
+      if (this.lighting.phase !== TIME_PHASES.DAYTIME) coachProb += 0.02;
+      return Math.random() < coachProb;
+    }
+
     const isOutfield = fielder.role.includes('F') || fielder.role === 'ROV' || fielder.role === 'OF';
     const age = Math.max(6, Math.min(11, Number(fielder.kid?.age) || 9));
     const speed2D = Math.hypot(this.ball.vx, this.ball.vy);
@@ -2254,9 +2356,9 @@ export class GameEngine {
       }
     }
 
-    // 2. High-arm CPU kids occasionally go for a juicy close-range PEG!
+    // 2. High-arm CPU kids occasionally go for a juicy close-range PEG! (Coach J plays nice and throws to bases)
     const exposed = this.getNearestExposedRunner(holder);
-    if (allowRandomPeg && exposed && arm >= 7 && Math.hypot(holder.x - exposed.x, holder.y - exposed.y) < 210 && Math.random() < 0.08) {
+    if (allowRandomPeg && !holder.isCoach && exposed && arm >= 7 && Math.hypot(holder.x - exposed.x, holder.y - exposed.y) < 210 && Math.random() < 0.08) {
       this.ball.launchPegAtRunner(holder, exposed, arm);
       return;
     }
@@ -2306,6 +2408,12 @@ export class GameEngine {
     const dy = bPos.y - holder.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 22) return; // Already at that base!
+
+    // Coach J throws steady, accurate relays to bases — never airmailing overthrows into the benches!
+    if (holder.isCoach) {
+      this.ball.launchThrowToBase(holder, baseName, bPos, arm, { isOverthrow: false, basePos: bPos });
+      return;
+    }
 
     const isOutfield = holder.role.includes('F') || holder.role === 'ROV' || holder.role === 'OF';
     const age = Math.max(6, Math.min(11, Number(holder.kid?.age) || 9));
@@ -2829,6 +2937,9 @@ export class GameEngine {
       else targetIdx = Math.random() < 0.5 ? 0 : 1;
 
       this.teams[targetIdx].roster.push(newKid);
+      if (this.teams[targetIdx].roster.length >= 7) {
+        this.coachFieldingAnnouncedTeams.delete(targetIdx);
+      }
       this._spawnHalfInningPositions();
 
       this.gateTraveler = {
@@ -2863,6 +2974,15 @@ export class GameEngine {
         const removePos = Math.floor(Math.random() * team.roster.length);
         const leavingKid = team.roster.splice(removePos, 1)[0];
         if (team.batterIdx >= team.roster.length) team.batterIdx = 0;
+        if (team.pitcherId === leavingKid.id && team.roster.length > 0) {
+          const score = (k) => (k.stats?.pitching || 5) + (k.preferredPositions?.includes('P') ? 3 : 0);
+          const bestP = [...team.roster].sort((a, b) => score(b) - score(a))[0];
+          team.pitcherId = bestP?.id || team.roster[0].id;
+        }
+        const coachWillHelp = team.roster.length < 7;
+        if (team.roster.length === 6) {
+          this.coachFieldingAnnouncedTeams.delete(leaveTeamIdx);
+        }
 
         this._spawnHalfInningPositions();
         this.backgroundLife.showParentAtGateCalling(leavingKid.name);
@@ -2877,9 +2997,12 @@ export class GameEngine {
           facing: -1,
           mode: 'leaving'
         };
+        const coachName = this.coachConfig?.name || 'Coach J';
         this.banners.showBanner(
           'GOTTA GO HOME!',
-          `${leavingKid.name} got called home for dinner — ${team.name} down to ${team.roster.length} players!`,
+          coachWillHelp
+            ? `${leavingKid.name} got called home for dinner — ${team.name} down to ${team.roster.length} kids (${coachName} will help field!).`
+            : `${leavingKid.name} got called home for dinner — ${team.name} down to ${team.roster.length} players!`,
           'goingHome',
           2.9
         );
@@ -2929,12 +3052,17 @@ export class GameEngine {
     const line = textOverride || list[Math.floor(Math.random() * list.length)];
     this.banners.showCoachBubble(line, 2.6);
 
-    this.coachEntity.anim = quoteCategory.includes('Safe') || quoteCategory === 'safe'
+    const callAnim = quoteCategory.includes('Safe') || quoteCategory === 'safe'
       ? 'callSafe'
       : quoteCategory.includes('Out') || quoteCategory === 'out' || quoteCategory === 'pegOut'
         ? 'callOut'
         : 'whistle';
+    this.coachEntity.anim = callAnim;
     this.coachEntity.animTimer = 1.4;
+    if (this.coachFielder) {
+      this.coachFielder.callAnim = callAnim;
+      this.coachFielder.callAnimTimer = 1.4;
+    }
 
     if (whistlePattern) this.sound.playWhistle(whistlePattern);
 
@@ -3024,12 +3152,15 @@ export class GameEngine {
 
     this.backgroundLife.collectRenderables(renderList, shadowStretch, shadowAngle, isNight);
 
-    // Fielders
+    // Fielders (including Coach J when stepping in for a short-handed team!)
     for (const f of this.fielders) {
       const teamColor = this.teams[f.teamIndex].color;
       const isSelected = !this.isUserTeamBatting() && f === this.selectedFielder && !this.isPausedWaterBreak;
       const holding = this.ball.mode === 'held' && this.ball.holder === f && !this.isPausedWaterBreak;
-      const ageScale = getKidAgeScale(f.kid.age);
+      const ageScale = f.isCoach ? 1.0 : getKidAgeScale(f.kid.age);
+      const drawAnim = (f.isCoach && f.anim === 'idle' && f.callAnimTimer > 0 && f.callAnim)
+        ? f.callAnim
+        : f.anim;
 
       const hidePitcherNameForBadge =
         f.role === 'P' &&
@@ -3042,17 +3173,19 @@ export class GameEngine {
           x: f.x,
           y: f.y,
           scale: ageScale,
-          kind: 'kid',
+          kind: f.isCoach ? 'coach' : 'kid',
           appearance: f.kid.appearance,
           facing: f.facing,
-          anim: f.anim,
+          anim: drawAnim,
           animTime: this.animTime,
           teamColor,
           isSelected,
           hasBall: holding,
           shadowStretch,
           shadowAngle,
-          label: (isSelected && !hidePitcherNameForBadge) ? `${f.kid.name} (${f.role})` : null
+          label: f.isCoach
+            ? `${f.kid.name} (${f.role})`
+            : ((isSelected && !hidePitcherNameForBadge) ? `${f.kid.name} (${f.role})` : null)
         })
       });
     }
@@ -3127,22 +3260,24 @@ export class GameEngine {
       });
     }
 
-    // Coach (with olive skin, cap, greying temple highlights, button shirt, whistle & blue jeans!)
-    renderList.push({
-      y: this.coachEntity.y,
-      draw: (c) => drawCharacter(c, {
-        x: this.coachEntity.x,
+    // Coach at umpire spot behind home plate (hidden when Coach J has stepped into the field!)
+    if (!this.isCoachFielding) {
+      renderList.push({
         y: this.coachEntity.y,
-        kind: 'coach',
-        appearance: this.coachConfig.appearance,
-        facing: this.coachEntity.facing,
-        anim: this.coachEntity.anim,
-        animTime: this.animTime,
-        shadowStretch,
-        shadowAngle,
-        label: this.coachConfig?.name || 'Coach J'
-      })
-    });
+        draw: (c) => drawCharacter(c, {
+          x: this.coachEntity.x,
+          y: this.coachEntity.y,
+          kind: 'coach',
+          appearance: this.coachConfig.appearance,
+          facing: this.coachEntity.facing,
+          anim: this.coachEntity.anim,
+          animTime: this.animTime,
+          shadowStretch,
+          shadowAngle,
+          label: this.coachConfig?.name || 'Coach J'
+        })
+      });
+    }
 
     // Sort back-to-front by Y coordinate
     renderList.sort((a, b) => a.y - b.y);
@@ -3188,8 +3323,14 @@ export class GameEngine {
     // 6. Afternoon -> Golden Hour -> Dusk -> Lit Windows & Streetlights Overlay (+ 1893 Sepia Mode!)
     this.lighting.renderWorldLighting(ctx, { congressmanMode: this.solBloom.congressmanMode });
 
-    // 7. Coach's world-space speech bubble
-    this.banners.renderCoachBubble(ctx, this.coachEntity.x, this.coachEntity.y);
+    // 7. Coach's world-space speech bubble (anchors to Coach J in the field if he's fielding!)
+    const bubbleCoach = (this.isCoachFielding && this.coachFielder) ? this.coachFielder : this.coachEntity;
+    this.banners.renderCoachBubble(ctx, bubbleCoach.x, bubbleCoach.y, {
+      left,
+      top,
+      right: left + viewW,
+      bottom: top + viewH
+    });
 
     ctx.restore(); // End world camera transform
 

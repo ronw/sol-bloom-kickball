@@ -463,9 +463,14 @@ export function renderScreenHUD(ctx, engine) {
     const tag = idx === engine.userTeamIndex ? ' (YOU)' : ' (CPU)';
     ctx.fillText(`${team.name}${tag}`, sbX + 32, sbY + yOff + 22);
 
+    const coachHelpingTeam = !isBatting && engine.isCoachFielding;
     ctx.font = '700 15px system-ui, sans-serif';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText(`${team.roster.length} kids`, sbX + 292, sbY + yOff + 21);
+    ctx.fillStyle = coachHelpingTeam ? '#fde047' : '#cbd5e1';
+    ctx.fillText(
+      coachHelpingTeam ? `${team.roster.length} + J` : `${team.roster.length} kids`,
+      sbX + 292,
+      sbY + yOff + 21
+    );
 
     ctx.font = '900 26px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';

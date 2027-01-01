@@ -67,7 +67,7 @@ export class BannerOverlay {
   /**
    * Draw Coach's speech bubble in world coordinates right above Coach!
    */
-  renderCoachBubble(ctx, coachX, coachY) {
+  renderCoachBubble(ctx, coachX, coachY, viewportBounds = null) {
     if (!this.coachBubble) return;
     const { text, timer } = this.coachBubble;
     const alpha = Math.min(1, timer * 4);
@@ -78,8 +78,12 @@ export class BannerOverlay {
     const textW = ctx.measureText(text).width;
     const boxW = Math.max(140, textW + 32);
     const boxH = 38;
-    const bx = Math.min(LOGICAL_WIDTH - boxW * 0.5 - 16, Math.max(boxW * 0.5 + 16, coachX - 24));
-    const by = coachY - 108;
+    const minX = (viewportBounds ? viewportBounds.left : 0) + boxW * 0.5 + 16;
+    const maxX = (viewportBounds ? viewportBounds.right : LOGICAL_WIDTH) - boxW * 0.5 - 16;
+    const minY = (viewportBounds ? viewportBounds.top : 0) + boxH * 0.5 + 14;
+    const maxY = (viewportBounds ? viewportBounds.bottom : LOGICAL_HEIGHT) - boxH * 0.5 - 14;
+    const bx = Math.min(maxX, Math.max(minX, coachX - 24));
+    const by = Math.min(maxY, Math.max(minY, coachY - 108));
 
     ctx.translate(bx, by);
     ctx.beginPath();

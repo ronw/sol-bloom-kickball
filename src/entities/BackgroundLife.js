@@ -241,10 +241,12 @@ export class BackgroundLife {
 
     this.toddlerEventCount += 1;
     const toddler = this.toddlers[Math.floor(Math.random() * this.toddlers.length)];
-    // Prefer an older sibling currently on the field to jog over, otherwise nearest outfielder!
-    let chaser = fielders.find((f) => f.kid?.hasToddlerSibling && f.role !== 'C' && f.role !== 'P');
+    // Prefer an older sibling currently on the field to jog over, otherwise nearest outfield kid!
+    let chaser = fielders.find((f) => !f.isCoach && f.kid?.hasToddlerSibling && f.role !== 'C' && f.role !== 'P');
     if (!chaser) {
-      chaser = fielders.find((f) => f.role.includes('LF') || f.role.includes('CF')) || fielders[fielders.length - 1];
+      chaser = fielders.find((f) => !f.isCoach && (f.role.includes('LF') || f.role.includes('CF')))
+        || fielders.find((f) => !f.isCoach && f.role !== 'C' && f.role !== 'P')
+        || fielders[fielders.length - 1];
     }
 
     this.activeToddlerWander = {

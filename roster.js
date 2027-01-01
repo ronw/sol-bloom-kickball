@@ -116,7 +116,12 @@ export const COACH_CONFIG = {
     ],
     interference: ['PLAYGROUND INTERFERENCE — DEAD BALL! TAKE ONE BASE!'],
     newKid: ['NEW PLAYER AT THE GATE! JUMP ON IN!', 'WE GOT ANOTHER KID — HOP IN LINE!'],
-    kidGoingHome: ['DINNER TIME! HAVE A GOOD NIGHT!', 'PARENT\'S CALLING AT THE GATE — SEE YA TOMORROW!']
+    kidGoingHome: ['DINNER TIME! HAVE A GOOD NIGHT!', 'PARENT\'S CALLING AT THE GATE — SEE YA TOMORROW!'],
+    coachFielding: [
+      'SHORT A PLAYER? COACH J\'S GOT THE OUTFIELD!',
+      'I\'LL STEP IN ON DEFENSE — STILL CALLING BALLS AND STRIKES!',
+      'ALRIGHT, COACH J IS COVERING THE GAP — PLAY BALL!'
+    ]
   }
 };
 
@@ -1368,7 +1373,8 @@ export function loadActiveRoster() {
             ...COACH_CONFIG,
             ...(parsed.coach || {}),
             appearance: { ...COACH_CONFIG.appearance, ...(parsed.coach?.appearance || {}) },
-            voiceClips: mergedClips
+            voiceClips: mergedClips,
+            quotes: { ...COACH_CONFIG.quotes, ...(parsed.coach?.quotes || {}) }
           },
           kids: mergedKids,
           toddlers: mergedToddlers
