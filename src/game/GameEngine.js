@@ -51,6 +51,7 @@ export class GameEngine {
     this.animTime = 0;
     this.state = 'TITLE'; // 'TITLE' | 'RPS_SHOOT' | 'BATTER_READY' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
     this.stateTimer = 0;
+    this.batterPullReadyTimer = 0;
     this.rps = null;
 
     // Camera (1.0 = full 1920×1080 playground; ~1.44 = pitch/kick duel zoom)
@@ -641,9 +642,10 @@ export class GameEngine {
 
   _enterPitchReadyState() {
     if (this.isUserTeamBatting()) {
-      // Wait for the batter to signal READY before the AI pitcher winds up!
+      // Wait for the batter to pull back (Pull-to-Ready) or signal READY before the AI pitcher winds up!
       this.state = 'BATTER_READY';
       this.stateTimer = 0;
+      this.batterPullReadyTimer = 0;
     } else {
       this.pitchUI.aimOffset = 0;
       this.pitchUI.slingshotActive = false;
@@ -658,12 +660,14 @@ export class GameEngine {
   }
 
   /**
-   * Called when the human batter signals "READY!" so the AI pitcher begins their windup.
+   * Called when the human batter signals "READY!" (or holds a slingshot pull) so the AI pitcher begins their windup.
    */
   signalBatterReady() {
     if (this.state !== 'BATTER_READY' || !this.isUserTeamBatting()) return false;
     this.state = 'PRE_PITCH';
-    this.stateTimer = 0.56;
+    this.stateTimer = 0.68;
+    this.batterPullReadyTimer = 0;
+    this.input.rumble(24, 0.2, 0.1);
     this._spawnFloatingCallout(BASES.home.x, BASES.home.y - 54, 'READY!', '#4ade80');
     this.onUIChange();
     return true;
@@ -783,10 +787,19 @@ export class GameEngine {
         break;
 
       case 'BATTER_READY':
-        // Pitcher waits on the mound until batter signals READY (Ready button, quick canvas tap, Space/Enter/R, or Gamepad A)!
-        // Works even while holding a Slingshot pull-back so you can aim first, then tap SPACE/READY to pitch!
+        // Pull-to-Ready: pulling back past the slingshot threshold automatically starts the pitch
+        // after a brief beat (0.28s) so mobile kicking is a single fluid one-thumb gesture.
+        // Tapping READY, quick-tapping the field, or pressing Space/Enter/R/Gamepad A still pitches immediately (e.g. to take a pitch).
         this.battingController.update(dt, inputFrame, false);
-        if (inputFrame.justPressedReady || inputFrame.quickTap) {
+        if (this.battingController.isPulling && this.battingController.pullRatio >= 0.12) {
+          this.batterPullReadyTimer += dt;
+          if (this.batterPullReadyTimer >= 0.28) {
+            this.signalBatterReady();
+          }
+        } else {
+          this.batterPullReadyTimer = 0;
+        }
+        if (this.state === 'BATTER_READY' && (inputFrame.justPressedReady || inputFrame.quickTap)) {
           this.signalBatterReady();
         }
         break;

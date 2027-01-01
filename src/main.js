@@ -470,7 +470,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 btnBatterReady?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
   e.stopPropagation();
+  sound.unlock();
+  engine.signalBatterReady();
 });
 btnBatterReady?.addEventListener('click', (e) => {
   e.stopPropagation();
