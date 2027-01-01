@@ -299,11 +299,18 @@ modalPitcherSwap.addEventListener('click', (e) => {
   if (e.target === modalPitcherSwap) togglePitcherModal(false);
 });
 
-function requestMobileLandscape() {
+function isMobileDevice() {
+  if (navigator.userAgentData?.mobile) return true;
+  const coarseNoHover = !!(window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches);
+  const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+  return coarseNoHover || mobileUA;
+}
+
+function requestFullscreenAndOrientation(lockLandscape = false) {
   const el = document.documentElement;
   const req = el.requestFullscreen || el.webkitRequestFullscreen;
   const lockLand = () => {
-    if (screen.orientation && screen.orientation.lock) {
+    if (lockLandscape && screen.orientation && screen.orientation.lock) {
       screen.orientation.lock('landscape').catch(() => {});
     }
   };
@@ -314,8 +321,13 @@ function requestMobileLandscape() {
   }
 }
 
-// Attempt hardware landscape lock immediately when launched as an installed PWA
-if (window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
+function requestMobileLandscape() {
+  if (!isMobileDevice()) return;
+  requestFullscreenAndOrientation(true);
+}
+
+// Attempt hardware landscape lock immediately when launched as an installed PWA on mobile
+if (isMobileDevice() && window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
   if (screen.orientation && screen.orientation.lock) {
     screen.orientation.lock('landscape').catch(() => {});
   }
@@ -323,7 +335,7 @@ if (window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display
 
 btnStartGame.addEventListener('click', () => {
   sound.unlock();
-  if (input.isTouchDevice) requestMobileLandscape();
+  if (isMobileDevice()) requestMobileLandscape();
   sound.playWhistle('short');
   engine.beginOddsOrEvens();
 });
@@ -387,7 +399,7 @@ if (btnFullscreen && canFullscreen) {
     closeMobileMenu();
     const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
     if (!isFs) {
-      requestMobileLandscape();
+      requestFullscreenAndOrientation(isMobileDevice());
     } else {
       const exit = document.exitFullscreen || document.webkitExitFullscreen;
       if (exit) exit.call(document).catch(() => {});
