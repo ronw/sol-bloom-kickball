@@ -139,7 +139,6 @@ export class BannerOverlay {
     ctx.globalAlpha = alpha;
     ctx.translate(LOGICAL_WIDTH * 0.5, persistentWaterBreak ? 165 : 178);
     ctx.scale(popScale, popScale);
-    ctx.rotate(-0.018);
 
     ctx.font = '900 46px "Trebuchet MS", Impact, system-ui, sans-serif';
     const titleW = ctx.measureText(title).width;
