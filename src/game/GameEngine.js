@@ -27,6 +27,7 @@ import { drawCharacter, drawKickball, getKidAgeScale } from '../entities/KidRend
 import { BackgroundLife } from '../entities/BackgroundLife.js';
 import { LightingSystem, TIME_PHASES } from '../ui/LightingSystem.js';
 import { BannerOverlay } from '../ui/BannerOverlay.js';
+import { ChalkScoreboard } from '../ui/ChalkScoreboard.js';
 import { PITCH_TYPES, PITCH_BAR_LAYOUT, renderWorldTacticalOverlays, renderScreenHUD } from '../ui/HUDRenderer.js';
 
 const BASE_COORDS = [BASES.home, BASES.first, BASES.second, BASES.third, BASES.home];
@@ -44,6 +45,7 @@ export class GameEngine {
     this.battingController = new BattingController();
     this.lighting = new LightingSystem();
     this.banners = new BannerOverlay();
+    this.chalkScoreboard = new ChalkScoreboard();
     this.backgroundLife = new BackgroundLife();
 
     this.animTime = 0;
@@ -656,6 +658,8 @@ export class GameEngine {
       this._animateWaterBreakEntities(dt);
       return;
     }
+
+    this.chalkScoreboard.update(dt, this);
 
     if (this.state === 'TITLE' || this.state === 'ODDS_EVENS' || this.state === 'GAME_OVER') {
       this.backgroundLife.update(dt, {
@@ -2708,6 +2712,9 @@ export class GameEngine {
       ctx.fillStyle = '#4d7c4f';
       ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     }
+
+    // 1b. World-space Sidewalk Chalk Scoreboard on the asphalt promenade below hopscotch
+    this.chalkScoreboard.render(ctx, this);
 
     // 2. World-space tactical overlays (Minimum-kick bunt line, aim arrow, smooth-roll meter, base/peg prompts)
     renderWorldTacticalOverlays(ctx, this);
