@@ -533,6 +533,28 @@ document.getElementById('btn-export').addEventListener('click', async () => {
   saveCustomRoster(state.coach, state.kids, state.toddlers);
 });
 
+// Keep the canvas backing store matched to its rendered CSS size (and DPR)
+// so sprites maintain a 1:1 aspect ratio across mobile portrait, tablet, and desktop.
+let previewWidth = previewCanvas.width;
+let previewHeight = previewCanvas.height;
+
+function syncPreviewCanvasSize() {
+  const rect = previewCanvas.getBoundingClientRect();
+  const cssW = Math.max(1, Math.round(rect.width));
+  const cssH = Math.max(1, Math.round(rect.height));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelW = Math.round(cssW * dpr);
+  const pixelH = Math.round(cssH * dpr);
+
+  if (previewCanvas.width !== pixelW || previewCanvas.height !== pixelH) {
+    previewCanvas.width = pixelW;
+    previewCanvas.height = pixelH;
+  }
+  pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  previewWidth = cssW;
+  previewHeight = cssH;
+}
+
 // Live preview animation loop
 let lastT = performance.now();
 function previewLoop(now) {
@@ -540,23 +562,26 @@ function previewLoop(now) {
   lastT = now;
   animTime += dt;
 
-  pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+  syncPreviewCanvasSize();
+  pCtx.clearRect(0, 0, previewWidth, previewHeight);
 
-  // Subtle chalk foul line across preview stage
+  // Subtle chalk foul line across preview stage (aligned with 65–66% grass/dirt edge)
+  const foulY = Math.round(previewHeight * (191 / 290));
   pCtx.strokeStyle = 'rgba(255,255,255,0.65)';
   pCtx.lineWidth = 3;
   pCtx.beginPath();
-  pCtx.moveTo(0, 191);
-  pCtx.lineTo(320, 191);
+  pCtx.moveTo(0, foulY);
+  pCtx.lineTo(previewWidth, foulY);
   pCtx.stroke();
 
   const { isCoach, isToddler, data } = getSelectedSubject();
   const ageScale = isCoach ? 1.0 : isToddler ? 1.18 : getKidAgeScale(data.age);
+  const stageScale = Math.min(previewHeight / 290, previewWidth / 240);
 
   drawCharacter(pCtx, {
-    x: 160,
-    y: 244,
-    scale: 1.75 * ageScale,
+    x: previewWidth * 0.5,
+    y: previewHeight * (244 / 290),
+    scale: 1.75 * stageScale * ageScale,
     kind: isCoach ? 'coach' : isToddler ? 'toddler' : 'kid',
     appearance: data.appearance,
     facing: 1,
