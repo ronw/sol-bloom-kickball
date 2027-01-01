@@ -244,12 +244,13 @@ export class BackgroundLife {
         neverPlaysKickball: true,
         mode: tayStartMode, // 'hopscotch' | 'rollerSkate'
         modeTimer: 16 + Math.random() * 10,
-        hopDir: 1,
+        returningToHopscotch: false,
+        hopDir: -1,
         chalkTimer: 1.4,
         skateLoop: taySkateLoop,
         wpIndex: 0,
-        x: tayStartMode === 'hopscotch' ? 704 : taySkateLoop[0].x,
-        y: tayStartMode === 'hopscotch' ? 565 : taySkateLoop[0].y,
+        x: tayStartMode === 'hopscotch' ? 690 : taySkateLoop[0].x,
+        y: tayStartMode === 'hopscotch' ? 622 : taySkateLoop[0].y,
         speed: 78,
         facing: 1,
         scale: 0.84,
@@ -616,22 +617,42 @@ export class BackgroundLife {
       if (!pk.visible) continue;
 
       if (pk.id === 'tay_r') {
-        pk.modeTimer -= dt;
-        if (pk.modeTimer <= 0) {
-          pk.mode = pk.mode === 'hopscotch' ? 'rollerSkate' : 'hopscotch';
-          pk.modeTimer = 18 + Math.random() * 10;
+        if (!pk.returningToHopscotch) {
+          pk.modeTimer -= dt;
+          if (pk.modeTimer <= 0) {
+            if (pk.mode === 'hopscotch') {
+              pk.mode = 'rollerSkate';
+              pk.modeTimer = 18 + Math.random() * 10;
+            } else {
+              // Skate smoothly back to the bottom ("1") of the lower hopscotch court before hopping
+              pk.returningToHopscotch = true;
+            }
+          }
         }
         if (pk.mode === 'hopscotch') {
-          // Hop up and down the lower hopscotch chalk court (x≈704, y: 470..572)
-          const targetY = pk.hopDir > 0 ? 570 : 472;
-          const arrived = moveToward(pk, 704, targetY, 34 * dt);
-          pk.facing = pk.hopDir > 0 ? 1 : -1;
+          // Hop along the perspective-slanted centerline of the lower hopscotch court:
+          // start at bottom square "1" (690, 622) -> top semicircle "8" (706, 501), then turn around
+          const targetX = pk.hopDir > 0 ? 690 : 706;
+          const targetY = pk.hopDir > 0 ? 622 : 501;
+          const arrived = moveToward(pk, targetX, targetY, 34 * dt);
+          pk.facing = pk.hopDir > 0 ? -1 : 1;
           pk.chalkTimer -= dt;
           if (pk.chalkTimer <= 0) {
             pk.chalkTimer = 1.6 + Math.random() * 1.1;
             this.spawnChalkPuff(pk.x, pk.y, ['#60a5fa', '#f87171', '#facc15', '#c084fc']);
           }
           if (arrived) pk.hopDir *= -1;
+        } else if (pk.returningToHopscotch) {
+          const entryX = 690;
+          const entryY = 622;
+          const dx = entryX - pk.x;
+          if (Math.abs(dx) > 4) pk.facing = dx >= 0 ? 1 : -1;
+          if (moveToward(pk, entryX, entryY, pk.speed * dt)) {
+            pk.returningToHopscotch = false;
+            pk.mode = 'hopscotch';
+            pk.hopDir = -1;
+            pk.modeTimer = 18 + Math.random() * 10;
+          }
         } else {
           const wp = pk.skateLoop[pk.wpIndex];
           const dx = wp.x - pk.x;

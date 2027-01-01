@@ -172,9 +172,9 @@ export const OVERHANGING_TREES = [
  * Chalk courts (bouncing here puffs colored sidewalk chalk!)
  */
 export const CHALK_ZONES = [
-  { id: 'hopscotch_top', xMin: 706, xMax: 772, yMin: 174, yMax: 285, colors: ['#f472b6', '#60a5fa', '#facc15', '#a78bfa'] },
-  { id: 'four_square', xMin: 668, xMax: 778, yMin: 322, yMax: 392, colors: ['#fef08a', '#f8fafc', '#fb923c'] },
-  { id: 'hopscotch_bottom', xMin: 670, xMax: 738, yMin: 452, yMax: 590, colors: ['#60a5fa', '#f87171', '#facc15', '#c084fc'] },
+  { id: 'hopscotch_top', xMin: 713, xMax: 769, yMin: 190, yMax: 304, colors: ['#f472b6', '#60a5fa', '#facc15', '#a78bfa'] },
+  { id: 'four_square', xMin: 668, xMax: 774, yMin: 355, yMax: 418, colors: ['#fef08a', '#f8fafc', '#fb923c'] },
+  { id: 'hopscotch_bottom', xMin: 670, xMax: 734, yMin: 490, yMax: 631, colors: ['#60a5fa', '#f87171', '#facc15', '#c084fc'] },
   { id: 'chalk_scoreboard', xMin: 610, xMax: 754, yMin: 638, yMax: 846, colors: ['#f8fafc', '#fde047', '#7dd3fc', '#fda4af'] }
 ];
 
