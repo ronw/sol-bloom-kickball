@@ -722,9 +722,16 @@ export class GameEngine {
     // Update camera zoom & center smoothly
     this._updateCamera(dt);
 
-    // If in Pause Water Break, freeze match state while kids run to benches & sip water!
+    // If in Pause Water Break, freeze match state while kids run to benches & sip water,
+    // while keeping background park life (basketball, parents, track riders, sidewalk) alive!
     if (this.isPausedWaterBreak) {
       this._animateWaterBreakEntities(dt);
+      this.backgroundLife.update(dt, {
+        isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
+        isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
+        ball: null,
+        paused: true
+      });
       return;
     }
 

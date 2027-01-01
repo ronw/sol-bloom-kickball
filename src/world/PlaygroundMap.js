@@ -127,24 +127,28 @@ export const BASKETBALL_HOOPS = [
   {
     id: 'upper_hoop',
     name: 'Upper Basketball Hoop',
-    rimX: 361,
-    rimY: 246,
-    rimZ: 94,
+    // Ground footprint (rimX, rimY) directly underneath the painted rim, plus height rimZ
+    // so screen projection (rimX, rimY - rimZ - 4) lands dead-center on the orange rim (362, 259).
+    rimX: 362,
+    rimY: 351,
+    rimZ: 88,
     rimRadius: 19,
-    backboard: { x: 344, yMin: 214, yMax: 268, zMin: 82, zMax: 134 },
-    pole: { x: 298, y: 312, radius: 8 },
-    courtCenter: { x: 475, y: 325 }
+    backboard: { x: 345, yMin: 324, yMax: 378, zMin: 76, zMax: 128 },
+    pole: { x: 306, y: 352, radius: 8 },
+    courtCenter: { x: 475, y: 351 }
   },
   {
     id: 'lower_hoop',
     name: 'Lower Basketball Hoop',
-    rimX: 254,
-    rimY: 572,
-    rimZ: 94,
+    // Ground footprint (rimX, rimY) directly underneath the painted rim, plus height rimZ
+    // so screen projection (rimX, rimY - rimZ - 4) lands dead-center on the orange rim (256, 616).
+    rimX: 256,
+    rimY: 716,
+    rimZ: 96,
     rimRadius: 19,
-    backboard: { x: 235, yMin: 536, yMax: 594, zMin: 82, zMax: 134 },
-    pole: { x: 185, y: 668, radius: 8 },
-    courtCenter: { x: 395, y: 655 }
+    backboard: { x: 236, yMin: 686, yMax: 746, zMin: 84, zMax: 140 },
+    pole: { x: 190, y: 724, radius: 8 },
+    courtCenter: { x: 395, y: 716 }
   }
 ];
 
@@ -240,8 +244,8 @@ export function getSurfaceType(x, y) {
  * High-value Sol Bloom schoolyard aiming landmarks for Target Glints while batting!
  */
 export const AIM_TARGET_ZONES = [
-  { id: 'upper_hoop', label: '🏀 SWISH = AUTO HR!', x: 361, y: 246, angleRad: Math.atan2(246 - BASES.home.y, 361 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
-  { id: 'lower_hoop', label: '🏀 SWISH = AUTO HR!', x: 254, y: 572, angleRad: Math.atan2(572 - BASES.home.y, 254 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
+  { id: 'upper_hoop', label: '🏀 SWISH = AUTO HR!', x: 362, y: 259, angleRad: Math.atan2(351 - BASES.home.y, 362 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
+  { id: 'lower_hoop', label: '🏀 SWISH = AUTO HR!', x: 256, y: 616, angleRad: Math.atan2(716 - BASES.home.y, 256 - BASES.home.x), minLoft: 0.25, color: '#f472b6' },
   { id: 'north_gap', label: '⚡ FENCE GAP = HR!', x: 738, y: 132, angleRad: Math.atan2(132 - BASES.home.y, 738 - BASES.home.x), maxLoft: 0.4, color: '#fde047' },
   { id: 'handball_gap', label: '⚡ HANDBALL GAP = HR!', x: 225, y: 428, angleRad: Math.atan2(428 - BASES.home.y, 225 - BASES.home.x), maxLoft: 0.4, color: '#fde047' },
   { id: 'right_carom', label: '🌳 CAROM RISK!', x: 1695, y: 315, angleRad: Math.atan2(315 - BASES.home.y, 1695 - BASES.home.x), minLoft: 0.15, color: '#fb923c' }

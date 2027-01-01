@@ -91,24 +91,24 @@ export class BackgroundLife {
     this.bballGames = [
       {
         hoop: upper,
-        ball: { x: 460, y: 310, z: 12, shooting: false, t: 0, startX: 0, startY: 0 },
+        ball: { x: 465, y: 345, z: 12, shooting: false, t: 0, startX: 465, startY: 345 },
         players: [
           {
-            x: 455, y: 305, homeX: 465, homeY: 305, facing: -1, phase: 0,
+            x: 465, y: 345, homeX: 465, homeY: 345, facing: -1, phase: 0,
             appearance: { skin: '#6b3e26', hairStyle: 'short', hairColor: '#141210', topStyle: 'jersey', topColor: '#f59e0b', topAccent: '#78350f', bottomStyle: 'shorts', bottomColor: '#1e293b', shoeColor: '#f59e0b' }
           },
           {
-            x: 418, y: 272, homeX: 422, homeY: 276, facing: 1, phase: 1.7,
+            x: 424, y: 318, homeX: 424, homeY: 318, facing: 1, phase: 1.7,
             appearance: { skin: '#eac09e', hairStyle: 'buzz', hairColor: '#292524', topStyle: 'jersey', topColor: '#10b981', topAccent: '#ffffff', bottomStyle: 'shorts', bottomColor: '#064e3b', shoeColor: '#10b981' }
           }
         ]
       },
       {
         hoop: lower,
-        ball: { x: 375, y: 635, z: 12, shooting: false, t: 1.5, startX: 0, startY: 0 },
+        ball: { x: 385, y: 702, z: 12, shooting: false, t: 1.5, startX: 385, startY: 702 },
         players: [
           {
-            x: 375, y: 635, homeX: 382, homeY: 638, facing: -1, phase: 0.9,
+            x: 385, y: 702, homeX: 385, homeY: 702, facing: -1, phase: 0.9,
             appearance: { skin: '#c48c64', hairStyle: 'curls', hairColor: '#1c1917', topStyle: 'tee', topColor: '#ef4444', bottomStyle: 'shorts', bottomColor: '#18181b', shoeColor: '#ffffff' }
           }
         ]
@@ -201,65 +201,67 @@ export class BackgroundLife {
     return true;
   }
 
-  update(dt, { isGettingDark = false, isNight = false, ball = null } = {}) {
+  update(dt, { isGettingDark = false, isNight = false, ball = null, paused = false } = {}) {
     this.time += dt;
-    if (this.interferenceCooldown > 0) this.interferenceCooldown -= dt;
+    if (!paused && this.interferenceCooldown > 0) this.interferenceCooldown -= dt;
 
     const events = [];
 
-    // Gate parent timer
-    if (this.gateParentCaller) {
+    // Gate parent timer (freeze while match is paused)
+    if (!paused && this.gateParentCaller) {
       this.gateParentCaller.timer -= dt;
       if (this.gateParentCaller.timer <= 0) this.gateParentCaller = null;
     }
 
-    // 1. Update Toddler Outfield Wander sequence if active
+    // 1. Update Toddler Outfield Wander sequence if active (freeze active wander during water break pause so chaser fielder doesn't conflict)
     if (this.activeToddlerWander) {
-      const tw = this.activeToddlerWander;
-      const tod = tw.toddler;
-      tw.timer += dt;
+      if (!paused) {
+        const tw = this.activeToddlerWander;
+        const tod = tw.toddler;
+        tw.timer += dt;
 
-      if (tw.phase === 'wandering') {
-        // Toddler enthusiastically trots across the blue track and onto the outfield grass!
-        const arrived = moveToward(tod, tw.targetX, tw.targetY, 132 * dt);
-        const onOutfieldTurf = tod.x >= 845 && tod.y >= 175;
-        // Only blow the whistle & yell AFTER the toddler actually enters the outfield turf!
-        if (onOutfieldTurf && !tw.coachCalledOut) {
-          tw.coachCalledOut = true;
-          events.push({ type: 'toddlerEnteredField', toddler: tod, chaser: tw.chaser });
-        }
-        // Once the toddler is onto the outfield turf, sibling starts chasing them down!
-        if (onOutfieldTurf && tw.chaser) {
-          const caughtUp = moveToward(tw.chaser, tod.x + 16, tod.y + 4, 175 * dt);
-          if (caughtUp && tod.x > 895 && tod.y > 220) {
-            tw.phase = 'returning';
-          }
-        }
-        if (arrived || tw.timer > 4.2) {
-          if (!tw.coachCalledOut) {
+        if (tw.phase === 'wandering') {
+          // Toddler enthusiastically trots across the blue track and onto the outfield grass!
+          const arrived = moveToward(tod, tw.targetX, tw.targetY, 132 * dt);
+          const onOutfieldTurf = tod.x >= 845 && tod.y >= 175;
+          // Only blow the whistle & yell AFTER the toddler actually enters the outfield turf!
+          if (onOutfieldTurf && !tw.coachCalledOut) {
             tw.coachCalledOut = true;
             events.push({ type: 'toddlerEnteredField', toddler: tod, chaser: tw.chaser });
           }
-          tw.phase = 'retrieving';
-        }
-      } else if (tw.phase === 'retrieving') {
-        if (tw.chaser) {
-          const gotThere = moveToward(tw.chaser, tod.x + 14, tod.y + 4, 210 * dt);
-          if (gotThere) {
+          // Once the toddler is onto the outfield turf, sibling starts chasing them down!
+          if (onOutfieldTurf && tw.chaser) {
+            const caughtUp = moveToward(tw.chaser, tod.x + 16, tod.y + 4, 175 * dt);
+            if (caughtUp && tod.x > 895 && tod.y > 220) {
+              tw.phase = 'returning';
+            }
+          }
+          if (arrived || tw.timer > 4.2) {
+            if (!tw.coachCalledOut) {
+              tw.coachCalledOut = true;
+              events.push({ type: 'toddlerEnteredField', toddler: tod, chaser: tw.chaser });
+            }
+            tw.phase = 'retrieving';
+          }
+        } else if (tw.phase === 'retrieving') {
+          if (tw.chaser) {
+            const gotThere = moveToward(tw.chaser, tod.x + 14, tod.y + 4, 210 * dt);
+            if (gotThere) {
+              tw.phase = 'returning';
+            }
+          } else {
             tw.phase = 'returning';
           }
-        } else {
-          tw.phase = 'returning';
-        }
-      } else if (tw.phase === 'returning') {
-        const todBack = moveToward(tod, tod.homeX, tod.homeY, 165 * dt);
-        let chaserBack = true;
-        if (tw.chaser && tw.chaserSavedPos) {
-          chaserBack = moveToward(tw.chaser, tw.chaserSavedPos.x, tw.chaserSavedPos.y, 225 * dt);
-        }
-        if (todBack && chaserBack) {
-          this.activeToddlerWander = null;
-          events.push({ type: 'toddlerCleared' });
+        } else if (tw.phase === 'returning') {
+          const todBack = moveToward(tod, tod.homeX, tod.homeY, 165 * dt);
+          let chaserBack = true;
+          if (tw.chaser && tw.chaserSavedPos) {
+            chaserBack = moveToward(tw.chaser, tw.chaserSavedPos.x, tw.chaserSavedPos.y, 225 * dt);
+          }
+          if (todBack && chaserBack) {
+            this.activeToddlerWander = null;
+            events.push({ type: 'toddlerCleared' });
+          }
         }
       }
     } else {
@@ -299,21 +301,36 @@ export class BackgroundLife {
       const cycle = game.ball.t % 4.6;
       if (cycle < 2.8) {
         // Dribbling!
+        game.ball.shooting = false;
         game.ball.x = shooter.x - 8;
         game.ball.y = shooter.y + 2;
         game.ball.z = Math.abs(Math.sin(this.time * 9.5)) * 15;
       } else if (cycle < 3.9) {
-        // Jump shot arc toward rim!
+        // Jump shot arc cleanly from release point right into the rim!
+        if (!game.ball.shooting) {
+          game.ball.shooting = true;
+          game.ball.startX = shooter.x - 6;
+          game.ball.startY = shooter.y;
+        }
         const u = (cycle - 2.8) / 1.1;
-        game.ball.x = shooter.x + (game.hoop.rimX - shooter.x) * u;
-        game.ball.y = shooter.y + (game.hoop.rimY - shooter.y) * u;
-        game.ball.z = 22 + (game.hoop.rimZ - 22) * u + Math.sin(u * Math.PI) * 38;
+        game.ball.x = game.ball.startX + (game.hoop.rimX - game.ball.startX) * u;
+        game.ball.y = game.ball.startY + (game.hoop.rimY - game.ball.startY) * u;
+        game.ball.z = 22 + (game.hoop.rimZ - 22) * u + Math.sin(u * Math.PI) * 44;
       } else {
-        // Rebound drop
+        // Swish straight down through the net, then bounce back toward the shooter!
+        game.ball.shooting = false;
         const u = (cycle - 3.9) / 0.7;
-        game.ball.x = game.hoop.rimX + (shooter.x - game.hoop.rimX) * u * 0.6;
-        game.ball.y = game.hoop.rimY + (shooter.y - game.hoop.rimY) * u * 0.6;
-        game.ball.z = Math.max(4, game.hoop.rimZ * (1 - u));
+        if (u < 0.35) {
+          const drop = u / 0.35;
+          game.ball.x = game.hoop.rimX;
+          game.ball.y = game.hoop.rimY;
+          game.ball.z = Math.max(4, game.hoop.rimZ * (1 - drop * 0.88));
+        } else {
+          const reb = (u - 0.35) / 0.65;
+          game.ball.x = game.hoop.rimX + (shooter.x - 8 - game.hoop.rimX) * reb;
+          game.ball.y = game.hoop.rimY + (shooter.y + 2 - game.hoop.rimY) * reb;
+          game.ball.z = Math.max(4, Math.sin(reb * Math.PI) * 26);
+        }
       }
     }
 
