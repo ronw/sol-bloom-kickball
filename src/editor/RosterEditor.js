@@ -2,7 +2,7 @@
  * Sol Bloom Kickball — Live In-Browser Roster Preview & Character Editor
  */
 
-import { loadActiveRoster, saveCustomRoster, resetCustomRoster, COACH_CONFIG, DEFAULT_KIDS_ROSTER } from '../../roster.js';
+import { loadActiveRoster, saveCustomRoster, resetCustomRoster, COACH_CONFIG, TODDLER_SIBLINGS, DEFAULT_KIDS_ROSTER } from '../../roster.js';
 import { drawCharacter, getKidAgeScale } from '../entities/KidRenderer.js';
 import { SoundSystem } from '../audio/SoundSystem.js';
 
@@ -24,11 +24,11 @@ const ANIMS = [
 const HAIR_STYLES = ['short', 'curls', 'braids', 'afroPuffs', 'ponytail', 'pigtails', 'messy', 'spiky', 'buzz', 'bob', 'sidePart', 'coachSaltPepper'];
 const HATS = ['none', 'capForward', 'capBackward', 'beanie', 'headband', 'bucket'];
 const GLASSES = ['none', 'round', 'square', 'sport'];
-const TOP_STYLES = ['tee', 'hoodie', 'striped', 'ringer', 'jersey', 'graphicTee', 'buttonShirt'];
+const TOP_STYLES = ['tee', 'polo', 'hoodie', 'striped', 'rainbow', 'ringer', 'jersey', 'graphicTee', 'buttonShirt'];
 const BOTTOM_STYLES = ['shorts', 'cargoShorts', 'joggers', 'athleticSkirt', 'jeans'];
-const BUILDS = ['athletic', 'tall', 'compact', 'stocky', 'adult'];
+const BUILDS = ['slim', 'athletic', 'tall', 'compact', 'stocky', 'adult'];
 const HEAD_SHAPES = ['round', 'oval', 'square', 'heart', 'wide'];
-const EXPRESSIONS = ['grin', 'confident', 'smirk', 'focused', 'cheerful', 'coach'];
+const EXPRESSIONS = ['grin', 'cheerful', 'confident', 'smirk', 'focused', 'serious'];
 const PROPS = ['none', 'headphones', 'cheekBandage', 'kneeBandage', 'wristbands', 'scrunchies', 'backpack', 'fannyPack', 'cape', 'clipboard', 'chain', 'watch'];
 const EMBLEMS = ['none', 'star', 'bolt', 'target', 'heart', 'pizza', 'crown'];
 
@@ -56,8 +56,12 @@ function showToast(msg) {
 }
 
 function getSelectedSubject() {
-  if (selectedKey === 'coach') return { isCoach: true, data: state.coach };
-  return { isCoach: false, data: state.kids[selectedKey] };
+  if (selectedKey === 'coach') return { isCoach: true, isToddler: false, data: state.coach };
+  if (typeof selectedKey === 'string' && selectedKey.startsWith('toddler:')) {
+    const idx = Number(selectedKey.slice(8));
+    return { isCoach: false, isToddler: true, data: state.toddlers[idx] };
+  }
+  return { isCoach: false, isToddler: false, data: state.kids[selectedKey] };
 }
 
 function renderAnimPills() {
@@ -76,18 +80,33 @@ function renderAnimPills() {
 
 function renderRosterList() {
   listEl.innerHTML = '';
-  countLabel.textContent = `1 Coach + ${state.kids.length} Playground Kids`;
+  const toddlerCount = (state.toddlers || []).length;
+  countLabel.textContent = `1 Coach • ${toddlerCount} Toddlers • ${state.kids.length} Kids`;
 
   // Coach item first
   const coachBtn = document.createElement('button');
   coachBtn.className = 'roster-item' + (selectedKey === 'coach' ? ' active' : '');
-  coachBtn.innerHTML = `<span><strong>🧢 ${state.coach.name}</strong></span><small>Umpire</small>`;
+  coachBtn.innerHTML = `<span><strong>🧢 ${escapeHtml(state.coach.name)}</strong></span><small>Umpire</small>`;
   coachBtn.addEventListener('click', () => {
     selectedKey = 'coach';
     renderRosterList();
     renderInspector();
   });
   listEl.appendChild(coachBtn);
+
+  // Toddler Siblings
+  (state.toddlers || []).forEach((tod, idx) => {
+    const key = `toddler:${idx}`;
+    const btn = document.createElement('button');
+    btn.className = 'roster-item' + (selectedKey === key ? ' active' : '');
+    btn.innerHTML = `<span><strong>🧸 ${escapeHtml(tod.name)}</strong> <small>(${escapeHtml(tod.relation || 'sibling')})</small></span><small>Age ${tod.age || 3}</small>`;
+    btn.addEventListener('click', () => {
+      selectedKey = key;
+      renderRosterList();
+      renderInspector();
+    });
+    listEl.appendChild(btn);
+  });
 
   state.kids.forEach((kid, idx) => {
     const btn = document.createElement('button');
@@ -101,30 +120,51 @@ function renderRosterList() {
     listEl.appendChild(btn);
   });
 
-  btnDeleteKid.hidden = selectedKey === 'coach' || state.kids.length <= 16;
+  btnDeleteKid.hidden = selectedKey === 'coach' || (typeof selectedKey === 'string' && selectedKey.startsWith('toddler:')) || state.kids.length <= 16;
 }
 
 function renderInspector() {
-  const { isCoach, data } = getSelectedSubject();
+  const { isCoach, isToddler, data } = getSelectedSubject();
   const app = data.appearance;
 
-  let html = `<h3>${isCoach ? 'Coach Identity' : 'Kid Identity & Playground Personality'}</h3>
+  const heading = isCoach
+    ? 'Coach Identity'
+    : isToddler
+      ? 'Toddler Sibling Identity'
+      : 'Kid Identity & Playground Personality';
+
+  let html = `<h3>${heading}</h3>
     <div class="form-grid">
       <div class="field">
         <label>Name</label>
         <input type="text" data-prop="name" value="${escapeAttr(data.name)}" />
       </div>`;
 
-  if (!isCoach) {
+  if (isToddler) {
+    html += `
+      <div class="field">
+        <label>Relation</label>
+        <select data-prop="relation">
+          <option value="brother" ${data.relation !== 'sister' ? 'selected' : ''}>Little Brother</option>
+          <option value="sister" ${data.relation === 'sister' ? 'selected' : ''}>Little Sister</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Age</label>
+        <select data-prop="age">
+          ${[2, 3, 3.5, 4, 5].map((n) => `<option value="${n}" ${Number(data.age || 3) === n ? 'selected' : ''}>${n} years old</option>`).join('')}
+        </select>
+      </div>`;
+  } else if (!isCoach) {
     html += `
       <div class="field">
         <label>Nickname</label>
         <input type="text" data-prop="nickname" value="${escapeAttr(data.nickname || '')}" />
       </div>
       <div class="field">
-        <label>Age (6–11 scales height)</label>
+        <label>Age (6–12 scales height)</label>
         <select data-prop="age">
-          ${[6, 7, 8, 9, 10, 11].map((n) => `<option value="${n}" ${Number(data.age) === n ? 'selected' : ''}>${n} years old</option>`).join('')}
+          ${[6, 7, 8, 9, 10, 11, 12].map((n) => `<option value="${n}" ${Number(data.age) === n ? 'selected' : ''}>${n} years old</option>`).join('')}
         </select>
       </div>
       <div class="field">
@@ -232,6 +272,10 @@ function renderInspector() {
         </select>
       </div>
       <div class="field">
+        <label>Height Adjustment: <strong id="val-heightScale" style="color:#fde047">${Math.round((Number(app.heightScale) || 1) * 100)}%</strong></label>
+        <input type="range" min="0.80" max="1.20" step="0.02" data-app-num="heightScale" value="${Number(app.heightScale) || 1}" />
+      </div>
+      <div class="field">
         <label>Head Shape</label>
         <select data-app="headShape">
           ${HEAD_SHAPES.map((s) => `<option value="${s}" ${(app.headShape || (isCoach ? 'square' : 'round')) === s ? 'selected' : ''}>${s}</option>`).join('')}
@@ -240,7 +284,7 @@ function renderInspector() {
       <div class="field">
         <label>Facial Expression</label>
         <select data-app="expression">
-          ${EXPRESSIONS.map((s) => `<option value="${s}" ${(app.expression || (isCoach ? 'coach' : 'grin')) === s ? 'selected' : ''}>${s}</option>`).join('')}
+          ${EXPRESSIONS.map((s) => `<option value="${s}" ${(app.expression || (isCoach ? 'serious' : 'grin')) === s ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
       </div>
       <div class="field">
@@ -273,9 +317,23 @@ function renderInspector() {
           <option value="true" ${app.stripedSocks ? 'selected' : ''}>Yes</option>
         </select>
       </div>
+      <div class="field">
+        <label>Shirt Tucked In</label>
+        <select data-app-bool="tuckedIn">
+          <option value="false" ${!app.tuckedIn ? 'selected' : ''}>No</option>
+          <option value="true" ${app.tuckedIn ? 'selected' : ''}>Yes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Big Hoop Earrings</label>
+        <select data-app-bool="earrings">
+          <option value="false" ${!app.earrings ? 'selected' : ''}>No</option>
+          <option value="true" ${app.earrings ? 'selected' : ''}>Yes</option>
+        </select>
+      </div>
     </div>`;
 
-  if (!isCoach) {
+  if (!isCoach && !isToddler) {
     const st = data.stats;
     const statDefs = [
       ['kickPower', 'Kick Power (Distance & Exit Speed)'],
@@ -293,7 +351,7 @@ function renderInspector() {
         </div>`;
     }
     html += `</div>`;
-  } else {
+  } else if (isCoach) {
     const sampleCalls = [
       ['playBall', '🔊 Play Ball!'],
       ['strike', '🔊 Striiike!'],
@@ -356,6 +414,15 @@ function renderInspector() {
     });
   });
 
+  inspectorEl.querySelectorAll('[data-app-num]').forEach((el) => {
+    el.addEventListener('input', () => {
+      const k = el.getAttribute('data-app-num');
+      app[k] = Number(el.value);
+      const badge = document.getElementById(`val-${k}`);
+      if (badge) badge.textContent = `${Math.round(app[k] * 100)}%`;
+    });
+  });
+
   inspectorEl.querySelectorAll('[data-stat]').forEach((el) => {
     el.addEventListener('input', () => {
       const k = el.getAttribute('data-stat');
@@ -401,7 +468,7 @@ document.getElementById('btn-add-kid').addEventListener('click', () => {
     },
     stats: { kickPower: 7, contact: 7, speed: 7, arm: 7, pitching: 7 },
     quirk: 'Playground Regular',
-    quote: 'Put me in, Coach!'
+    quote: 'Put me in, Coach J!'
   };
   state.kids.push(newKid);
   selectedKey = state.kids.length - 1;
@@ -420,7 +487,7 @@ btnDeleteKid.addEventListener('click', () => {
 });
 
 document.getElementById('btn-save').addEventListener('click', () => {
-  saveCustomRoster(state.coach, state.kids);
+  saveCustomRoster(state.coach, state.kids, state.toddlers);
   showToast('Saved! Ready to play on the Playground!');
 });
 
@@ -428,7 +495,8 @@ document.getElementById('btn-reset').addEventListener('click', () => {
   resetCustomRoster();
   state = {
     coach: structuredClone(COACH_CONFIG),
-    kids: structuredClone(DEFAULT_KIDS_ROSTER)
+    kids: structuredClone(DEFAULT_KIDS_ROSTER),
+    toddlers: structuredClone(TODDLER_SIBLINGS)
   };
   selectedKey = 'coach';
   renderRosterList();
@@ -439,6 +507,7 @@ document.getElementById('btn-reset').addEventListener('click', () => {
 document.getElementById('btn-export').addEventListener('click', async () => {
   const code = `// Paste into roster.js to make your customizations permanent!\n` +
     `export const COACH_CONFIG = ${JSON.stringify(state.coach, null, 2)};\n\n` +
+    `export const TODDLER_SIBLINGS = ${JSON.stringify(state.toddlers, null, 2)};\n\n` +
     `export const DEFAULT_KIDS_ROSTER = ${JSON.stringify(state.kids, null, 2)};\n`;
   try {
     await navigator.clipboard.writeText(code);
@@ -446,7 +515,7 @@ document.getElementById('btn-export').addEventListener('click', async () => {
   } catch (_) {
     showToast('Saved to browser! (Clipboard blocked in this tab)');
   }
-  saveCustomRoster(state.coach, state.kids);
+  saveCustomRoster(state.coach, state.kids, state.toddlers);
 });
 
 // Live preview animation loop
@@ -466,22 +535,26 @@ function previewLoop(now) {
   pCtx.lineTo(320, 191);
   pCtx.stroke();
 
-  const { isCoach, data } = getSelectedSubject();
-  const ageScale = isCoach ? 1.0 : getKidAgeScale(data.age);
+  const { isCoach, isToddler, data } = getSelectedSubject();
+  const ageScale = isCoach ? 1.0 : isToddler ? 1.18 : getKidAgeScale(data.age);
 
   drawCharacter(pCtx, {
     x: 160,
     y: 244,
     scale: 1.75 * ageScale,
-    kind: isCoach ? 'coach' : 'kid',
+    kind: isCoach ? 'coach' : isToddler ? 'toddler' : 'kid',
     appearance: data.appearance,
     facing: 1,
-    anim: currentAnim,
+    anim: isToddler && currentAnim === 'run' ? 'toddlerRun' : currentAnim,
     animTime,
-    teamColor: isCoach ? null : '#38bdf8',
-    isSelected: !isCoach,
+    teamColor: isCoach || isToddler ? null : '#38bdf8',
+    isSelected: !isCoach && !isToddler,
     hasBall: currentAnim === 'pitch',
-    label: isCoach ? data.name : `${data.name} "${data.nickname || ''}"`
+    label: isCoach
+      ? data.name
+      : isToddler
+        ? `${data.name} (${data.age || 3}yo ${data.relation || 'sibling'})`
+        : `${data.name} "${data.nickname || ''}"`
   });
 
   requestAnimationFrame(previewLoop);

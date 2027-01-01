@@ -8,16 +8,18 @@
  * - hairStyle: 'short' | 'curls' | 'braids' | 'afroPuffs' | 'ponytail' | 'messy' | 'buzz' | 'bob' | 'pigtails' | 'spiky' | 'sidePart'
  * - hat: 'none' | 'capForward' | 'capBackward' | 'beanie' | 'headband' | 'bucket'
  * - glasses: 'none' | 'round' | 'square' | 'sport'
- * - topStyle: 'tee' | 'hoodie' | 'striped' | 'ringer' | 'jersey' | 'graphicTee' | 'buttonShirt'
+ * - topStyle: 'tee' | 'polo' | 'hoodie' | 'striped' | 'rainbow' | 'ringer' | 'jersey' | 'graphicTee' | 'buttonShirt'
  * - bottomStyle: 'shorts' | 'joggers' | 'athleticSkirt' | 'cargoShorts' | 'jeans'
  * - build: 'athletic' | 'tall' | 'compact' | 'stocky' | 'adult'
  * - headShape: 'round' | 'oval' | 'square' | 'heart' | 'wide'
- * - expression: 'grin' | 'confident' | 'smirk' | 'focused' | 'cheerful' | 'coach'
+ * - expression: 'grin' | 'cheerful' | 'confident' | 'smirk' | 'focused' | 'serious'
  * - prop: 'none' | 'headphones' | 'cheekBandage' | 'kneeBandage' | 'wristbands' | 'scrunchies' | 'backpack' | 'fannyPack' | 'cape' | 'clipboard' | 'chain' | 'watch'
  * - emblem: 'none' | 'star' | 'bolt' | 'target' | 'heart' | 'pizza' | 'crown'
  * - jerseyNum: optional short string (e.g. '1', '10', '99') shown on jersey tops
  * - freckles: true | false
  * - stripedSocks: true | false
+ * - tuckedIn: true | false
+ * - earrings: true | false
  *
  * Stats are on a 1–10 scale:
  * - kickPower: Exit velocity & max distance (can they reach the basketball courts or outer fence?)
@@ -29,7 +31,7 @@
 
 export const COACH_CONFIG = {
   id: 'coach',
-  name: 'Coach',
+  name: 'Coach J',
   role: 'Umpire & Referee',
   appearance: {
     skin: '#c68e62',          // Olive skin
@@ -49,8 +51,8 @@ export const COACH_CONFIG = {
     hasWhistle: true,
     build: 'adult',
     headShape: 'square',
-    expression: 'coach',
-    prop: 'clipboard'
+    expression: 'serious',
+    prop: 'chain'
   },
   // Synthesized Coach voice clips (can be replaced anytime with custom .mp3/.wav recordings!)
   voiceClips: {
@@ -119,20 +121,637 @@ export const COACH_CONFIG = {
 };
 
 // Configurable toddlers who hang out with parents & occasionally toddle onto the outfield!
-// Edit their names & relations ('brother' | 'sister') anytime.
+// Edit their names, relations ('brother' | 'sister'), & appearances anytime here or in roster-editor.html.
 export const TODDLER_SIBLINGS = [
-  { id: 'toddler_1', name: 'Milo', relation: 'brother' },
-  { id: 'toddler_2', name: 'Pippa', relation: 'sister' }
+  {
+    id: 'toddler_mikey',
+    name: 'Mikey',
+    relation: 'brother',
+    age: 4,
+    appearance: {
+      skin: '#f5d5be',
+      hairStyle: 'messy',
+      hairColor: '#e6c25b',
+      hat: 'capBackward',
+      hatColor: '#ef4444',
+      glasses: 'none',
+      topStyle: 'striped',
+      topColor: '#ef4444',
+      topAccent: '#fef08a',
+      bottomStyle: 'shorts',
+      bottomColor: '#2563eb',
+      socksColor: '#ffffff',
+      shoeColor: '#f97316',
+      headShape: 'round',
+      expression: 'grin'
+    }
+  },
+  {
+    id: 'toddler_lina',
+    name: 'Lina',
+    relation: 'sister',
+    age: 3.5,
+    appearance: {
+      skin: '#e8be9e',
+      hairStyle: 'pigtails',
+      hairColor: '#3f2a1d',
+      hat: 'none',
+      hatColor: '#f472b6',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#fb7185',
+      topAccent: '#fff1f2',
+      bottomStyle: 'shorts',
+      bottomColor: '#38bdf8',
+      socksColor: '#ffffff',
+      shoeColor: '#facc15',
+      headShape: 'round',
+      expression: 'cheerful'
+    }
+  },
+  {
+    id: 'toddler_davy',
+    name: 'Davy',
+    relation: 'brother',
+    age: 3,
+    appearance: {
+      skin: '#f3cfb3',
+      hairStyle: 'curls',
+      hairColor: '#c9a23f',
+      hat: 'none',
+      hatColor: '#22c55e',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#22c55e',
+      topAccent: '#dcfce7',
+      bottomStyle: 'shorts',
+      bottomColor: '#1d4ed8',
+      socksColor: '#ffffff',
+      shoeColor: '#ef4444',
+      headShape: 'round',
+      expression: 'grin'
+    }
+  },
+  {
+    id: 'toddler_sammy',
+    name: 'Sammy',
+    relation: 'brother',
+    age: 3,
+    appearance: {
+      skin: '#f7d8c4',
+      hairStyle: 'messy',
+      hairColor: '#141210',
+      hat: 'none',
+      hatColor: '#facc15',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#facc15',
+      topAccent: '#fef9c3',
+      bottomStyle: 'shorts',
+      bottomColor: '#dc2626',
+      socksColor: '#ffffff',
+      shoeColor: '#f97316',
+      headShape: 'round',
+      expression: 'smirk'
+    }
+  }
 ];
 
 export const DEFAULT_KIDS_ROSTER = [
+  // --- Playground Regulars (always prioritized in the active game rotation) ---
+  {
+    id: 'buzz_e',
+    name: 'Buzz E',
+    nickname: 'Groove',
+    age: 9,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    preferredPositions: ['3B', '3B', '3B', '2B', 'OF'],
+    appearance: {
+      skin: '#f2ccb0',
+      hairStyle: 'messy',
+      hairColor: '#5c3c24',
+      hat: 'none',
+      hatColor: '#f43f5e',
+      glasses: 'none',
+      topStyle: 'rainbow',
+      topColor: '#f43f5e',
+      topAccent: '#facc15',
+      bottomStyle: 'joggers',
+      bottomColor: '#242829',
+      socksColor: '#fde047',
+      shoeColor: '#f97316',
+      build: 'athletic',
+      headShape: 'heart',
+      expression: 'smirk',
+      prop: 'none',
+      stripedSocks: false
+    },
+    stats: { kickPower: 7, contact: 7, speed: 8, arm: 6, pitching: 6 },
+    quirk: 'Outfield Dance Machine',
+    quote: 'Wait—was that a fly ball? I was groovin\'!'
+  },
+  {
+    id: 'jonny_dave',
+    name: 'Jonny Dave',
+    nickname: 'Coach\'s Kid',
+    age: 9,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: true,
+    appearance: {
+      skin: '#e8be9e',
+      hairStyle: 'sidePart',
+      hairColor: '#31241c',
+      hat: 'capForward',
+      hatColor: '#113073',
+      glasses: 'none',
+      topStyle: 'ringer',
+      topColor: '#3a79f8',
+      topAccent: '#1d4ed8',
+      bottomStyle: 'joggers',
+      bottomColor: '#334155',
+      socksColor: '#ffffff',
+      shoeColor: '#2563eb',
+      build: 'athletic',
+      headShape: 'wide',
+      expression: 'grin',
+      prop: 'none',
+      tuckedIn: true,
+      stripedSocks: true
+    },
+    stats: { kickPower: 7, contact: 8, speed: 8, arm: 7, pitching: 7 },
+    quirk: 'Always-Tucked-In Bestie',
+    quote: 'Dad, Lina wandered onto the field again!'
+  },
+  {
+    id: 'elias',
+    name: 'Elias',
+    nickname: 'Shorts Weather',
+    age: 10,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f3cfb3',
+      hairStyle: 'short',
+      hairColor: '#8c6239',
+      hat: 'none',
+      hatColor: '#16a34a',
+      glasses: 'none',
+      topStyle: 'polo',
+      topColor: '#f8fafc',
+      topAccent: '#cbd5e1',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#15803d',
+      build: 'athletic',
+      headShape: 'oval',
+      expression: 'confident',
+      prop: 'none'
+    },
+    stats: { kickPower: 8, contact: 8, speed: 8, arm: 7, pitching: 7 },
+    quirk: 'Shorts & T-Shirt All Year',
+    quote: 'Forty degrees out? Still shorts weather!'
+  },
+  {
+    id: 'harry',
+    name: 'Harry',
+    nickname: 'Daydream',
+    age: 9,
+    footedness: 'L',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#ecc5a8',
+      hairStyle: 'curls',
+      hairColor: '#815f4b',
+      hat: 'none',
+      hatColor: '#6366f1',
+      glasses: 'none',
+      topStyle: 'hoodie',
+      topColor: '#6366f1',
+      topAccent: '#c7d2fe',
+      bottomStyle: 'joggers',
+      bottomColor: '#334155',
+      socksColor: '#e0e7ff',
+      shoeColor: '#4f46e5',
+      build: 'athletic',
+      headShape: 'round',
+      expression: 'smirk',
+      prop: 'headphones'
+    },
+    stats: { kickPower: 7, contact: 7, speed: 6, arm: 7, pitching: 6 },
+    quirk: 'Mid-Inning Zone-Out',
+    quote: 'Wait, is it still our turn? I\'m kinda bored.'
+  },
+  {
+    id: 'basher',
+    name: 'Basher',
+    nickname: 'The Ringer',
+    age: 11,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    preferredPositions: ['P'],
+    appearance: {
+      skin: '#f9e2d2',
+      hairStyle: 'spiky',
+      hairColor: '#2b1e16',
+      hat: 'capBackward',
+      hatColor: '#dc2626',
+      glasses: 'none',
+      topStyle: 'jersey',
+      topColor: '#dc2626',
+      topAccent: '#ffffff',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#b91c1c',
+      build: 'tall',
+      headShape: 'square',
+      expression: 'serious',
+      jerseyNum: '1',
+      prop: 'wristbands',
+      stripedSocks: true
+    },
+    stats: { kickPower: 10, contact: 9, speed: 8, arm: 9, pitching: 10 },
+    quirk: 'Little League Pitching Ace',
+    quote: 'Bad call, Coach J!'
+  },
+  {
+    id: 'suzy',
+    name: 'Suzy',
+    nickname: 'Sunny',
+    age: 11,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f5d5be',
+      hairStyle: 'bob',
+      hairColor: '#e6c25b',
+      hat: 'none',
+      hatColor: '#f472b6',
+      glasses: 'none',
+      topStyle: 'ringer',
+      topColor: '#f472b6',
+      topAccent: '#ffffff',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#fce7f3',
+      shoeColor: '#db2777',
+      build: 'stocky',
+      headShape: 'heart',
+      expression: 'cheerful',
+      prop: 'none',
+      stripedSocks: true
+    },
+    stats: { kickPower: 8, contact: 8, speed: 8, arm: 8, pitching: 7 },
+    quirk: 'Clutch Outfield Veteran',
+    quote: 'Deep center? I\'ve got it covered!'
+  },
+  {
+    id: 'ali',
+    name: 'Ali',
+    nickname: 'Good Sport',
+    age: 10,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: true,
+    appearance: {
+      skin: '#e6b89c',
+      hairStyle: 'ponytail',
+      hairColor: '#1e1916',
+      hat: 'none',
+      hatColor: '#8b5cf6',
+      glasses: 'none',
+      topStyle: 'graphicTee',
+      topColor: '#8b5cf6',
+      topAccent: '#fef08a',
+      bottomStyle: 'joggers',
+      bottomColor: '#27272a',
+      socksColor: '#ede9fe',
+      shoeColor: '#7c3aed',
+      build: 'slim',
+      heightScale: 1.1,
+      headShape: 'oval',
+      expression: 'grin',
+      emblem: 'heart',
+      prop: 'scrunchies'
+    },
+    stats: { kickPower: 4, contact: 4, speed: 5, arm: 4, pitching: 4 },
+    quirk: 'Here for the Vibes',
+    quote: 'Hey, at least I didn\'t kick it backwards!'
+  },
+  {
+    id: 'mira',
+    name: 'Mira',
+    nickname: 'Flip',
+    age: 10,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#cfa07d',
+      hairStyle: 'ponytail',
+      hairColor: '#141210',
+      hat: 'none',
+      hatColor: '#06b6d4',
+      glasses: 'none',
+      topStyle: 'striped',
+      topColor: '#06b6d4',
+      topAccent: '#ecfeff',
+      bottomStyle: 'athleticSkirt',
+      bottomColor: '#0f172a',
+      socksColor: '#cffafe',
+      shoeColor: '#0891b2',
+      build: 'athletic',
+      heightScale: 0.88,
+      headShape: 'heart',
+      expression: 'cheerful',
+      prop: 'scrunchies',
+      stripedSocks: true,
+      earrings: true
+    },
+    stats: { kickPower: 7, contact: 8, speed: 9, arm: 7, pitching: 7 },
+    quirk: 'Outfield Cartwheel Pro',
+    quote: 'Watch me cartwheel across second base!'
+  },
+  {
+    id: 'judy',
+    name: 'Judy',
+    nickname: 'Tumble',
+    age: 8,
+    footedness: 'L',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#d39e76',
+      hairStyle: 'pigtails',
+      hairColor: '#141210',
+      hat: 'none',
+      hatColor: '#ec4899',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#ec4899',
+      topAccent: '#fce7f3',
+      bottomStyle: 'athleticSkirt',
+      bottomColor: '#1e293b',
+      socksColor: '#fce7f3',
+      shoeColor: '#db2777',
+      build: 'stocky',
+      heightScale: 0.86,
+      headShape: 'round',
+      expression: 'grin',
+      emblem: 'star',
+      prop: 'scrunchies',
+      stripedSocks: true
+    },
+    stats: { kickPower: 6, contact: 7, speed: 9, arm: 6, pitching: 6 },
+    quirk: 'Cartwheel Sister Duo',
+    quote: 'Mira, let\'s do a double cartwheel!'
+  },
+  {
+    id: 'matt_n',
+    name: 'Matt N',
+    nickname: 'Big Bro',
+    age: 12,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: true,
+    appearance: {
+      skin: '#eac09e',
+      hairStyle: 'short',
+      hairColor: '#3b281c',
+      hat: 'none',
+      hatColor: '#2563eb',
+      glasses: 'none',
+      topStyle: 'buttonShirt',
+      topColor: '#f8fafc',
+      topAccent: '#cbd5e1',
+      bottomStyle: 'jeans',
+      bottomColor: '#1e3a5f',
+      socksColor: '#ffffff',
+      shoeColor: '#1d4ed8',
+      build: 'tall',
+      headShape: 'square',
+      expression: 'confident',
+      prop: 'watch'
+    },
+    stats: { kickPower: 9, contact: 8, speed: 8, arm: 9, pitching: 7 },
+    quirk: 'Mikey-Wrangler & Big Kicker',
+    quote: 'Hang on, gotta get Mikey off the infield!'
+  },
+  {
+    id: 'elle',
+    name: 'Elle',
+    nickname: 'Sparkplug',
+    age: 8,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: true,
+    appearance: {
+      skin: '#ecc5a8',
+      hairStyle: 'braids',
+      hairColor: '#4a3121',
+      hat: 'none',
+      hatColor: '#f59e0b',
+      glasses: 'none',
+      topStyle: 'graphicTee',
+      topColor: '#f59e0b',
+      topAccent: '#fef3c7',
+      bottomStyle: 'shorts',
+      bottomColor: '#334155',
+      socksColor: '#fef3c7',
+      shoeColor: '#d97706',
+      build: 'stocky',
+      headShape: 'heart',
+      expression: 'cheerful',
+      emblem: 'bolt',
+      prop: 'kneeBandage'
+    },
+    stats: { kickPower: 6, contact: 8, speed: 8, arm: 6, pitching: 7 },
+    quirk: 'Fast Feet, Wild Little Bro',
+    quote: 'Dad! Mikey\'s scooting onto the turf again!'
+  },
+  {
+    id: 'carl_b',
+    name: 'Carl B',
+    nickname: 'All-Star',
+    age: 9,
+    footedness: 'R',
+    isRegular: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f4d2b5',
+      hairStyle: 'short',
+      hairColor: '#9c6b3b',
+      hat: 'capForward',
+      hatColor: '#0284c7',
+      glasses: 'none',
+      topStyle: 'jersey',
+      topColor: '#0284c7',
+      topAccent: '#ffffff',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#0369a1',
+      build: 'athletic',
+      headShape: 'oval',
+      expression: 'focused',
+      jerseyNum: '7',
+      prop: 'wristbands',
+      stripedSocks: true
+    },
+    stats: { kickPower: 8, contact: 9, speed: 8, arm: 9, pitching: 8 },
+    quirk: 'Little League All-Star',
+    quote: 'Two outs, eyes on the ball — let\'s turn two!'
+  },
+  {
+    id: 'john_o',
+    name: 'John O',
+    nickname: 'Lefty',
+    age: 8,
+    footedness: 'L',
+    isRegular: true,
+    hasToddlerSibling: true,
+    appearance: {
+      skin: '#f7d8c4',
+      hairStyle: 'short',
+      hairColor: '#141210',
+      hat: 'none',
+      hatColor: '#ef4444',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#ef4444',
+      topAccent: '#fee2e2',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#dc2626',
+      build: 'slim',
+      heightScale: 1.14,
+      headShape: 'round',
+      expression: 'grin',
+      emblem: 'none',
+      prop: 'none'
+    },
+    stats: { kickPower: 7, contact: 8, speed: 8, arm: 7, pitching: 6 },
+    quirk: 'Lefty Line-Drive Kicker',
+    quote: 'Sammy, stop yelling "Bock!" at the parents!'
+  },
+  // --- Occasional Playground Visitors & Random Drop-Ins (fill out teams & arrive through the gate) ---
+  {
+    id: 'mikhail',
+    name: 'Mikhail',
+    nickname: 'All-Sports',
+    age: 9,
+    footedness: 'R',
+    isRegular: false,
+    isKnownKid: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f5d5be',
+      hairStyle: 'short',
+      hairColor: '#1c1816',
+      hat: 'none',
+      hatColor: '#0284c7',
+      glasses: 'none',
+      topStyle: 'jersey',
+      topColor: '#0284c7',
+      topAccent: '#ffffff',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#0284c7',
+      build: 'tall',
+      heightScale: 1.06,
+      headShape: 'oval',
+      expression: 'confident',
+      jerseyNum: '12',
+      prop: 'wristbands',
+      stripedSocks: true
+    },
+    stats: { kickPower: 8, contact: 8, speed: 9, arm: 8, pitching: 7 },
+    quirk: 'Multi-Sport Athlete',
+    quote: 'Just came from soccer practice — put me anywhere!'
+  },
+  {
+    id: 'shaker',
+    name: 'Shaker',
+    nickname: 'Little Bro',
+    age: 6,
+    footedness: 'R',
+    isRegular: false,
+    isKnownKid: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f5d5be',
+      hairStyle: 'messy',
+      hairColor: '#1c1816',
+      hat: 'none',
+      hatColor: '#22c55e',
+      glasses: 'none',
+      topStyle: 'tee',
+      topColor: '#22c55e',
+      topAccent: '#dcfce7',
+      bottomStyle: 'shorts',
+      bottomColor: '#334155',
+      socksColor: '#ffffff',
+      shoeColor: '#16a34a',
+      build: 'compact',
+      headShape: 'round',
+      expression: 'grin',
+      emblem: 'bolt',
+      prop: 'none'
+    },
+    stats: { kickPower: 5, contact: 7, speed: 8, arm: 5, pitching: 5 },
+    quirk: 'Mikhail\'s Energetic Little Bro',
+    quote: 'My turn to kick! Watch this!'
+  },
+  {
+    id: 'lydia',
+    name: 'Lydia',
+    nickname: 'Pink Lightning',
+    age: 9,
+    footedness: 'R',
+    isRegular: false,
+    isKnownKid: true,
+    hasToddlerSibling: false,
+    appearance: {
+      skin: '#f5d5be',
+      hairStyle: 'ponytail',
+      hairColor: '#e6c25b',
+      hat: 'headband',
+      hatColor: '#ec4899',
+      glasses: 'none',
+      topStyle: 'hoodie',
+      topColor: '#f472b6',
+      topAccent: '#fce7f3',
+      bottomStyle: 'athleticSkirt',
+      bottomColor: '#be185d',
+      socksColor: '#fce7f3',
+      shoeColor: '#ec4899',
+      build: 'tall',
+      heightScale: 1.08,
+      headShape: 'heart',
+      expression: 'cheerful',
+      prop: 'scrunchies'
+    },
+    stats: { kickPower: 7, contact: 8, speed: 8, arm: 7, pitching: 7 },
+    quirk: 'Former Classmate Drop-In',
+    quote: 'Hey everybody! Save me a spot in the lineup!'
+  },
   {
     id: 'maya',
     name: 'Maya',
     nickname: 'Rocket',
     age: 11,
     footedness: 'R',
-    hasToddlerSibling: true,
+    hasToddlerSibling: false,
     appearance: {
       skin: '#8d5838',
       hairStyle: 'braids',
@@ -150,7 +769,7 @@ export const DEFAULT_KIDS_ROSTER = [
       build: 'tall',
       headShape: 'oval',
       expression: 'confident',
-      jerseyNum: '1',
+      jerseyNum: '10',
       prop: 'wristbands',
       stripedSocks: true
     },
@@ -229,7 +848,7 @@ export const DEFAULT_KIDS_ROSTER = [
     nickname: 'El Cañón',
     age: 11,
     footedness: 'R',
-    hasToddlerSibling: true,
+    hasToddlerSibling: false,
     appearance: {
       skin: '#c48c64',
       hairStyle: 'spiky',
@@ -349,38 +968,6 @@ export const DEFAULT_KIDS_ROSTER = [
     quote: 'Off the fence still counts!'
   },
   {
-    id: 'eli',
-    name: 'Eli',
-    nickname: 'Professor',
-    age: 7,
-    footedness: 'R',
-    hasToddlerSibling: false,
-    appearance: {
-      skin: '#f4d2b5',
-      hairStyle: 'sidePart',
-      hairColor: '#3f2a1d',
-      hat: 'none',
-      hatColor: '#0284c7',
-      glasses: 'round',
-      glassesColor: '#334155',
-      topStyle: 'ringer',
-      topColor: '#38bdf8',
-      topAccent: '#0369a1',
-      bottomStyle: 'cargoShorts',
-      bottomColor: '#475569',
-      socksColor: '#ffffff',
-      shoeColor: '#0284c7',
-      build: 'compact',
-      headShape: 'oval',
-      expression: 'focused',
-      prop: 'backpack',
-      freckles: true
-    },
-    stats: { kickPower: 5, contact: 9, speed: 7, arm: 6, pitching: 9 },
-    quirk: 'Pinpoint Placement Kicker',
-    quote: 'Calculated angle right past third!'
-  },
-  {
     id: 'nia',
     name: 'Nia',
     nickname: 'Sniper',
@@ -417,7 +1004,7 @@ export const DEFAULT_KIDS_ROSTER = [
     nickname: 'Beanie',
     age: 7,
     footedness: 'L',
-    hasToddlerSibling: true,
+    hasToddlerSibling: false,
     appearance: {
       skin: '#ecc5a8',
       hairStyle: 'messy',
@@ -601,37 +1188,6 @@ export const DEFAULT_KIDS_ROSTER = [
     quote: 'Streetlights on? Time to shine!'
   },
   {
-    id: 'lena',
-    name: 'Lena',
-    nickname: 'Breeze',
-    age: 6,
-    footedness: 'R',
-    hasToddlerSibling: false,
-    appearance: {
-      skin: '#f2ccb0',
-      hairStyle: 'braids',
-      hairColor: '#854d0e',
-      hat: 'none',
-      hatColor: '#06b6d4',
-      glasses: 'none',
-      topStyle: 'striped',
-      topColor: '#06b6d4',
-      topAccent: '#ecfeff',
-      bottomStyle: 'athleticSkirt',
-      bottomColor: '#0f172a',
-      socksColor: '#cffafe',
-      shoeColor: '#0891b2',
-      build: 'compact',
-      headShape: 'heart',
-      expression: 'cheerful',
-      prop: 'cheekBandage',
-      stripedSocks: true
-    },
-    stats: { kickPower: 6, contact: 8, speed: 8, arm: 7, pitching: 9 },
-    quirk: 'Changeup Whisperer',
-    quote: 'Slow roller right across the corner!'
-  },
-  {
     id: 'devon',
     name: 'Devon',
     nickname: 'Thunder',
@@ -669,7 +1225,7 @@ export const DEFAULT_KIDS_ROSTER = [
     nickname: 'Ace',
     age: 9,
     footedness: 'R',
-    hasToddlerSibling: true,
+    hasToddlerSibling: false,
     appearance: {
       skin: '#cfa07d',
       hairStyle: 'bob',
@@ -779,12 +1335,34 @@ export function loadActiveRoster() {
           }
         }
         const defaultById = new Map(DEFAULT_KIDS_ROSTER.map((k) => [k.id, k]));
+        const savedIds = new Set(parsed.kids.map((k) => k.id));
         const mergedKids = parsed.kids.map((kid) => {
           const def = defaultById.get(kid.id);
           return def
-            ? { ...kid, appearance: { ...def.appearance, ...(kid.appearance || {}) } }
+            ? { ...def, ...kid, appearance: { ...def.appearance, ...(kid.appearance || {}) } }
             : kid;
         });
+        // Automatically pull in any newly added default regulars or named visitors not yet in localStorage
+        const newKids = DEFAULT_KIDS_ROSTER
+          .filter((k) => (k.isRegular || k.isKnownKid) && !savedIds.has(k.id))
+          .map((k) => structuredClone(k));
+        if (newKids.length > 0) {
+          let insertIdx = mergedKids.findIndex((k) => !k.isRegular);
+          if (insertIdx === -1) insertIdx = mergedKids.length;
+          mergedKids.splice(insertIdx, 0, ...newKids);
+        }
+        const defaultToddlersById = new Map(TODDLER_SIBLINGS.map((t) => [t.id, t]));
+        const savedToddlers = Array.isArray(parsed.toddlers) ? parsed.toddlers : [];
+        const savedToddlerIds = new Set(savedToddlers.map((t) => t.id));
+        const mergedToddlers = savedToddlers.map((t) => {
+          const def = defaultToddlersById.get(t.id);
+          return def
+            ? { ...def, ...t, appearance: { ...def.appearance, ...(t.appearance || {}) } }
+            : t;
+        });
+        for (const def of TODDLER_SIBLINGS) {
+          if (!savedToddlerIds.has(def.id)) mergedToddlers.push(structuredClone(def));
+        }
         return {
           coach: {
             ...COACH_CONFIG,
@@ -792,7 +1370,8 @@ export function loadActiveRoster() {
             appearance: { ...COACH_CONFIG.appearance, ...(parsed.coach?.appearance || {}) },
             voiceClips: mergedClips
           },
-          kids: mergedKids
+          kids: mergedKids,
+          toddlers: mergedToddlers
         };
       }
     }
@@ -801,13 +1380,14 @@ export function loadActiveRoster() {
   }
   return {
     coach: structuredClone(COACH_CONFIG),
-    kids: structuredClone(DEFAULT_KIDS_ROSTER)
+    kids: structuredClone(DEFAULT_KIDS_ROSTER),
+    toddlers: structuredClone(TODDLER_SIBLINGS)
   };
 }
 
-export function saveCustomRoster(coach, kids) {
+export function saveCustomRoster(coach, kids, toddlers = TODDLER_SIBLINGS) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ coach, kids }));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ coach, kids, toddlers }));
     return true;
   } catch (_) {
     return false;

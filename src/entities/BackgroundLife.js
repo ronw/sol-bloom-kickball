@@ -11,7 +11,7 @@
  */
 
 import { BLUE_TRACK_WAYPOINTS, BASKETBALL_HOOPS, GATE_ENTRY_SPOT } from '../world/PlaygroundMap.js';
-import { TODDLER_SIBLINGS } from '../../roster.js';
+import { TODDLER_SIBLINGS, loadActiveRoster } from '../../roster.js';
 import { drawCharacter } from './KidRenderer.js';
 
 const PARENT_PALETTES = [
@@ -25,9 +25,13 @@ const PARENT_PALETTES = [
 
 const TODDLER_PALETTES = [
   // Mikey (4yo boy, Matt N & Elle's wild little brother)
-  { skin: '#eac09e', hairStyle: 'messy', hairColor: '#4a3121', hat: 'capBackward', hatColor: '#ef4444', topStyle: 'striped', topColor: '#ef4444', topAccent: '#fef08a', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#f97316' },
+  { skin: '#f5d5be', hairStyle: 'messy', hairColor: '#e6c25b', hat: 'capBackward', hatColor: '#ef4444', topStyle: 'striped', topColor: '#ef4444', topAccent: '#fef08a', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#f97316' },
   // Lina (3.5yo girl, Jonny Dave's little sister & Coach J's daughter)
-  { skin: '#e8be9e', hairStyle: 'pigtails', hairColor: '#3f2a1d', hat: 'none', hatColor: '#f472b6', topStyle: 'tee', topColor: '#fb7185', topAccent: '#fff1f2', bottomStyle: 'shorts', bottomColor: '#38bdf8', shoeColor: '#facc15' }
+  { skin: '#e8be9e', hairStyle: 'pigtails', hairColor: '#3f2a1d', hat: 'none', hatColor: '#f472b6', topStyle: 'tee', topColor: '#fb7185', topAccent: '#fff1f2', bottomStyle: 'shorts', bottomColor: '#38bdf8', shoeColor: '#facc15' },
+  // Davy (3yo boy, Ali's little brother with super curly blonde hair)
+  { skin: '#f3cfb3', hairStyle: 'curls', hairColor: '#c9a23f', hat: 'none', hatColor: '#22c55e', topStyle: 'tee', topColor: '#22c55e', topAccent: '#dcfce7', bottomStyle: 'shorts', bottomColor: '#1d4ed8', shoeColor: '#ef4444' },
+  // Sammy (3yo wild chicken-impersonating brother of John O)
+  { skin: '#f7d8c4', hairStyle: 'messy', hairColor: '#141210', hat: 'none', hatColor: '#facc15', topStyle: 'tee', topColor: '#facc15', topAccent: '#fef9c3', bottomStyle: 'shorts', bottomColor: '#dc2626', shoeColor: '#f97316' }
 ];
 
 export class BackgroundLife {
@@ -59,32 +63,35 @@ export class BackgroundLife {
       { x: 515, y: 146, facing: 1, ignoringGame: true, chatPhase: 1.2, appearance: PARENT_PALETTES[5] }
     ];
 
-    this.toddlers = [
-      {
-        id: TODDLER_SIBLINGS[0]?.id || 'toddler_1',
-        name: TODDLER_SIBLINGS[0]?.name || 'Milo',
-        relation: TODDLER_SIBLINGS[0]?.relation || 'brother',
-        homeX: 545,
-        homeY: 148,
-        x: 545,
-        y: 148,
-        facing: 1,
-        wanderPhase: 0,
-        appearance: TODDLER_PALETTES[0]
-      },
-      {
-        id: TODDLER_SIBLINGS[1]?.id || 'toddler_2',
-        name: TODDLER_SIBLINGS[1]?.name || 'Pippa',
-        relation: TODDLER_SIBLINGS[1]?.relation || 'sister',
-        homeX: 888,
-        homeY: 112,
-        x: 888,
-        y: 112,
-        facing: -1,
-        wanderPhase: 2.1,
-        appearance: TODDLER_PALETTES[1]
-      }
+    const activeToddlers = loadActiveRoster().toddlers || TODDLER_SIBLINGS;
+    const toddlerSpots = [
+      { homeX: 545, homeY: 148, facing: 1, wanderPhase: 0 },
+      { homeX: 888, homeY: 112, facing: -1, wanderPhase: 2.1 },
+      { homeX: 1262, homeY: 110, facing: 1, wanderPhase: 4.0 },
+      { homeX: 1010, homeY: 116, facing: -1, wanderPhase: 5.3 }
     ];
+
+    this.toddlers = activeToddlers.map((t, idx) => {
+      const spot = toddlerSpots[idx % toddlerSpots.length];
+      const isSammy = t.id === 'toddler_sammy' || t.name === 'Sammy';
+      return {
+        id: t.id || `toddler_${idx + 1}`,
+        name: t.name || 'Toddler',
+        relation: t.relation || 'brother',
+        homeX: spot.homeX,
+        homeY: spot.homeY,
+        x: spot.homeX,
+        y: spot.homeY,
+        facing: spot.facing,
+        wanderPhase: spot.wanderPhase,
+        isChickenBocker: isSammy,
+        bockTargetIdx: 0,
+        bockTimer: 1.8,
+        bockText: null,
+        isRunning: false,
+        appearance: t.appearance || TODDLER_PALETTES[idx % TODDLER_PALETTES.length]
+      };
+    });
   }
 
   _initBasketballPlayers() {
@@ -318,10 +325,33 @@ export class BackgroundLife {
         }
       }
     } else {
-      // Gentle idle toddling near parents
+      // Gentle idle toddling near parents (and Sammy's chicken-bocking antics!)
       for (const tod of this.toddlers) {
-        tod.x = tod.homeX + Math.sin(this.time * 1.4 + tod.wanderPhase) * 14;
-        tod.facing = Math.cos(this.time * 1.4 + tod.wanderPhase) >= 0 ? 1 : -1;
+        if (tod.isChickenBocker && !paused && this.parents.length > 0) {
+          const targetParent = this.parents[tod.bockTargetIdx % this.parents.length];
+          const standX = targetParent.x + (targetParent.x > 1100 ? -24 : 24);
+          const standY = targetParent.y + 8;
+          const arrived = moveToward(tod, standX, standY, 82 * dt);
+          tod.isRunning = !arrived;
+          if (arrived) {
+            tod.facing = targetParent.x >= tod.x ? 1 : -1;
+            if (!tod.bockText) {
+              tod.bockText = Math.random() < 0.45 ? 'BOCK! BOCK!' : 'BOCK!';
+              tod.bockTimer = 1.9 + Math.random() * 1.1;
+            } else {
+              tod.bockTimer -= dt;
+              if (tod.bockTimer <= 0) {
+                tod.bockText = null;
+                tod.bockTargetIdx = (tod.bockTargetIdx + 1 + Math.floor(Math.random() * (this.parents.length - 1))) % this.parents.length;
+              }
+            }
+          } else {
+            tod.bockText = null;
+          }
+        } else {
+          tod.x = tod.homeX + Math.sin(this.time * 1.4 + tod.wanderPhase) * 14;
+          tod.facing = Math.cos(this.time * 1.4 + tod.wanderPhase) >= 0 ? 1 : -1;
+        }
       }
     }
 
@@ -650,7 +680,7 @@ export class BackgroundLife {
 
     // Toddlers
     for (const tod of this.toddlers) {
-      const moving = this.activeToddlerWander && this.activeToddlerWander.toddler === tod;
+      const moving = (this.activeToddlerWander && this.activeToddlerWander.toddler === tod) || tod.isRunning;
       list.push({
         y: tod.y,
         draw: (ctx) => {
@@ -665,6 +695,9 @@ export class BackgroundLife {
             shadowStretch,
             shadowAngle
           });
+          if (tod.bockText && !(this.activeToddlerWander && this.activeToddlerWander.toddler === tod)) {
+            drawBockBubble(ctx, tod.x, tod.y - 44, tod.bockText);
+          }
         }
       });
     }
@@ -977,6 +1010,25 @@ function drawTinyChatBubble(ctx, x, y) {
     ctx.arc(i, -1.5, 1.3, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore();
+}
+
+function drawBockBubble(ctx, x, y, text = 'BOCK!') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.font = '900 10px system-ui, -apple-system, sans-serif';
+  const w = Math.max(40, ctx.measureText(text).width + 14);
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -11, w, 17, 7);
+  ctx.fillStyle = '#fef08a';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#1d2228';
+  ctx.stroke();
+  ctx.fillStyle = '#b91c1c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, -2.5);
   ctx.restore();
 }
 

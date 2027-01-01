@@ -10,17 +10,17 @@
 const INK = '#1d2228';
 
 /**
- * Maps kid age (6–11) to relative height/build scale (0.82 for a 6yo up to 1.14 for an 11yo).
+ * Maps kid age (6–12) to relative height/build scale (0.82 for a 6yo up to 1.18 for a 12yo).
  */
 export function getKidAgeScale(age = 9) {
-  const clamped = Math.max(6, Math.min(11, Number(age) || 9));
-  return 0.82 + (clamped - 6) * 0.064;
+  const clamped = Math.max(6, Math.min(12, Number(age) || 9));
+  return 0.82 + (clamped - 6) * 0.06;
 }
 
 function getHeadRadii(r, headShape = 'round') {
   switch (headShape) {
     case 'oval':
-      return { rx: r * 0.89, ry: r * 1.13 };
+      return { rx: r * 0.94, ry: r * 1.07 };
     case 'square':
       return { rx: r * 0.99, ry: r * 1.03 };
     case 'heart':
@@ -64,6 +64,8 @@ function getBodyMetrics(kind, appearance = {}) {
     return { torsoW: 13.8, torsoH: 11.4, legLen: 8.6, headR: 11.2 };
   }
   switch (build) {
+    case 'slim':
+      return { torsoW: 12.6, torsoH: 15.0, legLen: 12.6, headR: 10.6 };
     case 'tall':
       return { torsoW: 13.8, torsoH: 16.0, legLen: 13.5, headR: 10.6 };
     case 'compact':
@@ -104,9 +106,10 @@ export function drawCharacter(ctx, {
 }) {
   ctx.save();
 
-  let roleScale = 1.42 * scale;
-  if (kind === 'coach' || kind === 'parent') roleScale = 1.62 * scale;
-  else if (kind === 'toddler') roleScale = 0.88 * scale;
+  const heightMult = Math.max(0.75, Math.min(1.30, Number(appearance.heightScale) || 1.0));
+  let roleScale = 1.42 * scale * heightMult;
+  if (kind === 'coach' || kind === 'parent') roleScale = 1.62 * scale * heightMult;
+  else if (kind === 'toddler') roleScale = 0.88 * scale * heightMult;
 
   const { torsoW, torsoH, legLen, headR } = getBodyMetrics(kind, appearance);
 
@@ -376,6 +379,16 @@ export function drawCharacter(ctx, {
     ctx.fillStyle = topAccent;
     ctx.fillRect(-torsoW / 2, torsoTop + 3.6, torsoW, 2.5);
     ctx.fillRect(-torsoW / 2, torsoTop + 8.6, torsoW, 2.5);
+  } else if (appearance.topStyle === 'rainbow') {
+    const bands = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7'];
+    const bandH = torsoH / bands.length;
+    for (let i = 0; i < bands.length; i++) {
+      ctx.fillStyle = bands[i];
+      ctx.fillRect(-torsoW / 2, torsoTop + i * bandH, torsoW, bandH + 0.4);
+    }
+    // Re-apply subtle left-edge cel shade over rainbow bands
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+    ctx.fillRect(-torsoW / 2, torsoTop, torsoW * 0.24, torsoH);
   } else if (appearance.topStyle === 'ringer') {
     // Contrasting collar ring
     ctx.strokeStyle = topAccent;
@@ -386,6 +399,10 @@ export function drawCharacter(ctx, {
   } else if (appearance.topStyle === 'buttonShirt') {
     ctx.fillStyle = topAccent;
     ctx.fillRect(0.9, torsoTop, 2.2, torsoH);
+  } else if (appearance.topStyle === 'polo') {
+    // Short front placket (top ~42% of shirt)
+    ctx.fillStyle = topAccent;
+    ctx.fillRect(0.7, torsoTop, 2.4, torsoH * 0.44);
   }
   ctx.restore();
 
@@ -394,6 +411,23 @@ export function drawCharacter(ctx, {
   ctx.strokeStyle = INK;
   roundRect(ctx, -torsoW / 2, torsoTop, torsoW, torsoH, 4.4);
   ctx.stroke();
+
+  // Neatly tucked-in shirt waistband & belt
+  if (appearance.tuckedIn) {
+    ctx.save();
+    ctx.fillStyle = bottomColor;
+    ctx.fillRect(-torsoW * 0.48, hipY - 3.6, torsoW * 0.96, 3.2);
+    ctx.fillStyle = '#3f2a1d';
+    ctx.fillRect(-torsoW * 0.49, hipY - 4.0, torsoW * 0.98, 2.2);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.1;
+    ctx.strokeRect(-torsoW * 0.49, hipY - 4.0, torsoW * 0.98, 2.2);
+    // Brass belt buckle
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-0.5, hipY - 4.2, 3.2, 2.6);
+    ctx.strokeRect(-0.5, hipY - 4.2, 3.2, 2.6);
+    ctx.restore();
+  }
 
   // Shirt style details, jersey numbers & graphic emblems
   if (appearance.topStyle === 'jersey') {
@@ -425,6 +459,21 @@ export function drawCharacter(ctx, {
     ctx.strokeStyle = topAccent;
     ctx.lineWidth = 1.3;
     ctx.stroke();
+  } else if (appearance.topStyle === 'polo') {
+    // Polo collar flaps & two small placket buttons
+    ctx.beginPath();
+    ctx.moveTo(-3.6, torsoTop);
+    ctx.lineTo(1.2, torsoTop + 3.2);
+    ctx.lineTo(4.8, torsoTop);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(1.9, torsoTop + 3.7, 0.7, 0, Math.PI * 2);
+    ctx.arc(1.9, torsoTop + 5.7, 0.7, 0, Math.PI * 2);
+    ctx.fill();
   } else if (appearance.topStyle === 'buttonShirt') {
     // Collar flaps
     ctx.beginPath();
@@ -434,29 +483,41 @@ export function drawCharacter(ctx, {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
     ctx.stroke();
-
-    if (appearance.hasWhistle) {
-      // Lanyard cord + silver pea-whistle
-      ctx.beginPath();
-      ctx.moveTo(-2.5, torsoTop + 0.5);
-      ctx.quadraticCurveTo(2.0, torsoTop + 8.5, 3.8, torsoTop + 7.4);
-      ctx.lineTo(2.7, torsoTop + 0.5);
-      ctx.strokeStyle = '#f1f5f9';
-      ctx.lineWidth = 1.35;
-      ctx.stroke();
-
-      const wy = anim === 'whistle' ? headY + 4.0 : torsoTop + 8.0;
-      const wx = anim === 'whistle' ? 8.2 : 3.8;
-      ctx.beginPath();
-      ctx.arc(wx, wy, 2.2, 0, Math.PI * 2);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fill();
-      ctx.lineWidth = 1.15;
-      ctx.strokeStyle = INK;
-      ctx.stroke();
-    }
   } else if (appearance.emblem && appearance.emblem !== 'none') {
     drawShirtEmblem(ctx, appearance.emblem, 1.4, torsoTop + torsoH * 0.52, topColor, topAccent);
+  }
+
+  // Coach lanyard + silver pea-whistle (visible on any shirt style!)
+  if (appearance.hasWhistle) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-2.6, torsoTop + 0.4);
+    ctx.quadraticCurveTo(1.2, torsoTop + 8.6, 3.6, torsoTop + 7.6);
+    ctx.lineTo(2.8, torsoTop + 0.4);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    const wy = anim === 'whistle' ? headY + 4.0 : torsoTop + 8.2;
+    const wx = anim === 'whistle' ? 8.2 : 3.6;
+    // Pea-whistle barrel + mouthpiece
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.rect(wx - 0.4, wy - 1.5, 4.2, 2.2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(wx, wy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Metallic highlight glint
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(wx - 0.7, wy - 0.8, 0.75, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   // Torso-mounted props (headphones around neck, gold chain, fanny pack)
@@ -551,6 +612,23 @@ export function drawCharacter(ctx, {
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
+  // Optional big gold hoop earring hanging from the earlobe
+  if (appearance.earrings) {
+    const swing = anim === 'run' ? Math.sin(animTime * 15) * 0.22 : 0;
+    ctx.save();
+    ctx.translate(-headRx + 1.2, headY + 3.0);
+    ctx.rotate(swing);
+    ctx.beginPath();
+    ctx.arc(0, 2.4, 2.7, 0, Math.PI * 2);
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#fbbf24';
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Rosy cheek, optional freckles & cheek band-aid prop
   ctx.beginPath();
   ctx.arc(4.2, headY + 2.8, 2.1, 0, Math.PI * 2);
@@ -602,30 +680,57 @@ export function drawCharacter(ctx, {
   drawEye(6.7, 1.85, 2.2);
 
   // Eyebrows
-  const expr = appearance.expression || (kind === 'coach' ? 'coach' : 'grin');
+  const expr = appearance.expression || (kind === 'coach' ? 'serious' : 'grin');
   ctx.strokeStyle = appearance.hairColor || INK;
   ctx.lineWidth = 1.45;
   ctx.lineCap = 'round';
   if (expr === 'focused' || anim === 'kickFollow' || anim === 'pitch' || anim === 'callOut') {
+    // Determined inward-angled brows
     ctx.beginPath();
-    ctx.moveTo(0.8, eyeY - 3.6);
-    ctx.lineTo(4.0, eyeY - 2.7);
-    ctx.moveTo(5.2, eyeY - 2.7);
-    ctx.lineTo(8.2, eyeY - 3.5);
+    ctx.moveTo(0.8, eyeY - 3.8);
+    ctx.lineTo(4.0, eyeY - 2.6);
+    ctx.moveTo(5.2, eyeY - 2.6);
+    ctx.lineTo(8.2, eyeY - 3.8);
     ctx.stroke();
-  } else if (expr === 'confident' || expr === 'smirk') {
+  } else if (expr === 'serious') {
+    // Low, flat, steady no-nonsense brows
     ctx.beginPath();
-    ctx.moveTo(0.8, eyeY - 3.4);
-    ctx.quadraticCurveTo(2.4, eyeY - 4.3, 4.0, eyeY - 3.3);
-    ctx.moveTo(5.4, eyeY - 3.8);
-    ctx.quadraticCurveTo(6.8, eyeY - 4.6, 8.2, eyeY - 3.5);
+    ctx.moveTo(0.8, eyeY - 2.9);
+    ctx.lineTo(4.0, eyeY - 2.8);
+    ctx.moveTo(5.2, eyeY - 2.8);
+    ctx.lineTo(8.3, eyeY - 2.9);
+    ctx.stroke();
+  } else if (expr === 'confident') {
+    // One brow coolly arched higher than the other
+    ctx.beginPath();
+    ctx.moveTo(0.9, eyeY - 3.1);
+    ctx.lineTo(3.9, eyeY - 3.2);
+    ctx.moveTo(5.2, eyeY - 3.9);
+    ctx.quadraticCurveTo(6.8, eyeY - 5.2, 8.3, eyeY - 3.7);
+    ctx.stroke();
+  } else if (expr === 'smirk') {
+    // Sly slanted brows
+    ctx.beginPath();
+    ctx.moveTo(0.8, eyeY - 3.0);
+    ctx.quadraticCurveTo(2.4, eyeY - 3.6, 4.0, eyeY - 2.9);
+    ctx.moveTo(5.3, eyeY - 3.5);
+    ctx.quadraticCurveTo(6.8, eyeY - 4.5, 8.3, eyeY - 3.4);
+    ctx.stroke();
+  } else if (expr === 'cheerful') {
+    // High, joyful arched brows
+    ctx.beginPath();
+    ctx.moveTo(0.9, eyeY - 3.9);
+    ctx.quadraticCurveTo(2.4, eyeY - 5.2, 3.9, eyeY - 3.9);
+    ctx.moveTo(5.3, eyeY - 3.9);
+    ctx.quadraticCurveTo(6.7, eyeY - 5.2, 8.1, eyeY - 3.9);
     ctx.stroke();
   } else {
+    // 'grin': warm relaxed brows
     ctx.beginPath();
-    ctx.moveTo(1.0, eyeY - 3.6);
-    ctx.quadraticCurveTo(2.4, eyeY - 4.5, 3.8, eyeY - 3.6);
-    ctx.moveTo(5.4, eyeY - 3.6);
-    ctx.quadraticCurveTo(6.7, eyeY - 4.5, 8.0, eyeY - 3.6);
+    ctx.moveTo(1.0, eyeY - 3.5);
+    ctx.quadraticCurveTo(2.4, eyeY - 4.3, 3.8, eyeY - 3.5);
+    ctx.moveTo(5.4, eyeY - 3.5);
+    ctx.quadraticCurveTo(6.7, eyeY - 4.3, 8.0, eyeY - 3.5);
     ctx.stroke();
   }
 
@@ -639,45 +744,59 @@ export function drawCharacter(ctx, {
     ctx.fill();
     ctx.stroke();
   } else if (expr === 'grin') {
+    // Big wide toothy grin
     ctx.beginPath();
-    ctx.arc(4.6, headY + 3.0, 3.1, 0.1, Math.PI - 0.15);
+    ctx.arc(4.7, headY + 2.8, 3.3, 0.08, Math.PI - 0.12);
     ctx.closePath();
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.stroke();
-  } else if (expr === 'smirk') {
+  } else if (expr === 'cheerful') {
+    // Happy open laughing mouth with cute pink tongue
     ctx.beginPath();
-    ctx.moveTo(2.8, headY + 4.1);
-    ctx.quadraticCurveTo(5.5, headY + 4.8, 7.6, headY + 2.9);
+    ctx.arc(4.8, headY + 2.7, 3.1, 0.06, Math.PI - 0.08);
+    ctx.closePath();
+    ctx.fillStyle = '#991b1b';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(4.8, headY + 5.1, 1.6, Math.PI, Math.PI * 2);
+    ctx.fillStyle = '#fb7185';
+    ctx.fill();
+  } else if (expr === 'confident') {
+    // Cool relaxed smile with subtle dimple tick
+    ctx.beginPath();
+    ctx.moveTo(2.4, headY + 3.8);
+    ctx.quadraticCurveTo(5.0, headY + 5.6, 7.6, headY + 3.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(7.4, headY + 2.8);
+    ctx.lineTo(8.1, headY + 3.6);
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  } else if (expr === 'smirk') {
+    // Cheeky asymmetrical side-smirk
+    ctx.beginPath();
+    ctx.moveTo(3.4, headY + 4.4);
+    ctx.quadraticCurveTo(6.2, headY + 4.4, 8.0, headY + 2.4);
     ctx.stroke();
   } else if (expr === 'focused') {
+    // Determined mouth with concentration tongue sticking out
     ctx.beginPath();
-    ctx.moveTo(2.8, headY + 4.2);
+    ctx.moveTo(2.6, headY + 4.1);
     ctx.lineTo(6.8, headY + 3.9);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(6.0, headY + 4.8, 1.3, 0, Math.PI);
+    ctx.arc(6.0, headY + 4.8, 1.4, 0, Math.PI);
     ctx.fillStyle = '#fb7185';
     ctx.fill();
     ctx.lineWidth = 1.0;
     ctx.stroke();
-  } else if (expr === 'coach') {
-    // Salt-and-pepper mustache + warm smile
+  } else if (expr === 'serious') {
+    // Straight, no-nonsense umpire line
     ctx.beginPath();
-    ctx.moveTo(2.2, headY + 2.8);
-    ctx.quadraticCurveTo(4.8, headY + 1.6, 7.5, headY + 2.8);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2.0;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(4.8, headY + 4.2, 2.2, 0.15, Math.PI - 0.25);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-  } else {
-    // 'confident' or 'cheerful'
-    ctx.beginPath();
-    ctx.arc(4.8, headY + 3.0, 2.7, 0.15, Math.PI - 0.2);
+    ctx.moveTo(2.6, headY + 4.3);
+    ctx.quadraticCurveTo(5.0, headY + 3.9, 7.4, headY + 4.4);
     ctx.stroke();
   }
 
@@ -1073,18 +1192,62 @@ function drawTopHair(ctx, appearance, headY, r) {
   ctx.lineWidth = 1.8;
 
   if (style === 'coachSaltPepper') {
-    ctx.beginPath();
-    ctx.arc(-1.2, headY - 1.2, r + 0.8, Math.PI * 0.80, Math.PI * 1.96);
+    const traceSaltPepperPath = () => {
+      ctx.beginPath();
+      ctx.arc(-0.8, headY - 1.5, r + 1.0, Math.PI * 0.70, Math.PI * 2.02);
+      ctx.quadraticCurveTo(2.4, headY - 5.2, -1.8, headY - 2.2);
+      ctx.lineTo(-2.2, headY + 2.6);
+      ctx.lineTo(-5.0, headY + 2.8);
+      ctx.quadraticCurveTo(-7.8, headY + 4.8, -0.8 + Math.cos(Math.PI * 0.70) * (r + 1.0), headY - 1.5 + Math.sin(Math.PI * 0.70) * (r + 1.0));
+      ctx.closePath();
+    };
+
+    // Dark base hair ("pepper")
+    traceSaltPepperPath();
+    ctx.fillStyle = color;
     ctx.fill();
+
+    // Subtle silver-grey wisps & flecks ("salt") — mostly dark hair with light greying at temples
+    ctx.save();
+    traceSaltPepperPath();
+    ctx.clip();
+    const salt = appearance.hairHighlight || '#cbd5e1';
+    ctx.globalAlpha = 0.72;
+    ctx.strokeStyle = salt;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 0.75;
+    const streaks = [
+      // Subtle temple & sideburn wisps (visible under cap)
+      [-3.5, -0.4, -3.2, 1.4],
+      [-6.2, 0.8, -5.8, 2.2],
+      [-8.5, 0.2, -8.1, 1.5],
+      // Subtle crown wisps (visible without cap)
+      [-5.6, -5.6, -4.1, -6.5],
+      [-1.5, -7.8, 0.3, -8.2],
+      [2.6, -6.8, 4.1, -6.0]
+    ];
+    for (const [x1, y1, x2, y2] of streaks) {
+      ctx.beginPath();
+      ctx.moveTo(x1, headY + y1);
+      ctx.lineTo(x2, headY + y2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = salt;
+    const flecks = [
+      [-4.6, 1.8], [-7.5, 2.4], [-3.2, -6.8]
+    ];
+    for (const [fx, fy] of flecks) {
+      ctx.beginPath();
+      ctx.arc(fx, headY + fy, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Crisp outer ink stroke
+    traceSaltPepperPath();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    // Greying highlights at temple & sideburns
-    ctx.fillStyle = appearance.hairHighlight || '#cbd5e1';
-    ctx.beginPath();
-    ctx.ellipse(-3.0, headY - 0.5, 2.8, 4.2, -0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(-7.5, headY + 1.0, 2.0, 3.2, 0.1, 0, Math.PI * 2);
-    ctx.fill();
     return;
   }
 
@@ -1106,15 +1269,39 @@ function drawTopHair(ctx, appearance, headY, r) {
     return;
   }
 
-  if (style === 'spiky' || style === 'messy') {
+  if (style === 'spiky') {
+    // Sharp, energetic upright spikes across the crown
     ctx.beginPath();
-    ctx.moveTo(-r - 0.5, headY - 1);
-    ctx.lineTo(-r - 2.5, headY - 7.5);
-    ctx.lineTo(-4.5, headY - r - 4.5);
-    ctx.lineTo(0, headY - r - 1.2);
-    ctx.lineTo(4.0, headY - r - 4.8);
-    ctx.lineTo(8.5, headY - r + 1.5);
-    ctx.quadraticCurveTo(0, headY - 4.8, -r - 0.5, headY - 1);
+    ctx.moveTo(-r - 0.5, headY + 0.5);
+    ctx.lineTo(-r - 2.6, headY - 6.8);
+    ctx.lineTo(-6.8, headY - 7.8);
+    ctx.lineTo(-5.2, headY - r - 5.2);
+    ctx.lineTo(-1.4, headY - r - 0.6);
+    ctx.lineTo(1.2, headY - r - 5.8);
+    ctx.lineTo(4.2, headY - r - 0.8);
+    ctx.lineTo(7.4, headY - r - 3.6);
+    ctx.lineTo(9.2, headY - 3.8);
+    ctx.quadraticCurveTo(2.0, headY - 5.2, -r - 0.5, headY + 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    return;
+  }
+
+  if (style === 'messy') {
+    // Tousled, shaggy mop with floppy bangs & loose stray tufts
+    ctx.beginPath();
+    ctx.moveTo(-r - 1.2, headY + 2.8);
+    ctx.quadraticCurveTo(-r - 3.4, headY - 1.8, -r + 0.4, headY - 5.4);
+    ctx.quadraticCurveTo(-r - 1.8, headY - 9.8, -4.4, headY - r - 1.2);
+    ctx.quadraticCurveTo(-2.4, headY - r - 4.4, 0.4, headY - r - 1.6);
+    ctx.quadraticCurveTo(4.6, headY - r - 3.2, 8.2, headY - 7.0);
+    ctx.quadraticCurveTo(r + 1.8, headY - 3.2, 7.6, headY - 1.2);
+    // Floppy shaggy bangs swooping across the forehead
+    ctx.quadraticCurveTo(5.2, headY - 4.2, 3.0, headY - 1.4);
+    ctx.quadraticCurveTo(1.0, headY - 4.6, -1.6, headY - 1.6);
+    ctx.quadraticCurveTo(-5.2, headY - 3.0, -7.2, headY + 2.2);
+    ctx.quadraticCurveTo(-9.5, headY + 4.2, -r - 1.2, headY + 2.8);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
