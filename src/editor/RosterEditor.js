@@ -21,15 +21,15 @@ const ANIMS = [
   { id: 'callOut', label: 'Out!' }
 ];
 
-const HAIR_STYLES = ['short', 'curls', 'braids', 'afroPuffs', 'ponytail', 'pigtails', 'messy', 'spiky', 'buzz', 'bob', 'sidePart', 'coachSaltPepper'];
-const HATS = ['none', 'capForward', 'capBackward', 'beanie', 'headband', 'bucket'];
+const HAIR_STYLES = ['short', 'curls', 'braids', 'afroPuffs', 'ponytail', 'messyPonytail', 'pigtails', 'messy', 'longMessy', 'spiky', 'buzz', 'bob', 'longWavy', 'sidePart', 'coachSaltPepper'];
+const HATS = ['none', 'capForward', 'capBackward', 'beanie', 'headband', 'bucket', 'bikeHelmet'];
 const GLASSES = ['none', 'round', 'square', 'sport'];
 const TOP_STYLES = ['tee', 'polo', 'hoodie', 'striped', 'rainbow', 'ringer', 'jersey', 'graphicTee', 'buttonShirt'];
-const BOTTOM_STYLES = ['shorts', 'cargoShorts', 'joggers', 'athleticSkirt', 'jeans'];
+const BOTTOM_STYLES = ['shorts', 'cargoShorts', 'joggers', 'athleticSkirt', 'longSkirt', 'jeans'];
 const BUILDS = ['slim', 'athletic', 'tall', 'compact', 'stocky', 'adult'];
 const HEAD_SHAPES = ['round', 'oval', 'square', 'heart', 'wide'];
 const EXPRESSIONS = ['grin', 'cheerful', 'confident', 'smirk', 'focused', 'serious'];
-const PROPS = ['none', 'headphones', 'cheekBandage', 'kneeBandage', 'wristbands', 'scrunchies', 'backpack', 'fannyPack', 'cape', 'clipboard', 'chain', 'watch'];
+const PROPS = ['none', 'headphones', 'cheekBandage', 'kneeBandage', 'wristbands', 'scrunchies', 'backpack', 'fannyPack', 'cape', 'clipboard', 'chain', 'watch', 'hockeyStick'];
 const EMBLEMS = ['none', 'star', 'bolt', 'target', 'heart', 'pizza', 'crown'];
 
 let state = loadActiveRoster();
@@ -266,6 +266,10 @@ function renderInspector() {
         <input type="color" data-app="shoeColor" value="${toHex(app.shoeColor, '#dc2626')}" />
       </div>
       <div class="field">
+        <label>Second Sneaker Color (mismatch)</label>
+        <input type="color" data-app="shoeColorAlt" value="${toHex(app.shoeColorAlt || app.shoeColor, '#dc2626')}" />
+      </div>
+      <div class="field">
         <label>Body Build</label>
         <select data-app="build">
           ${BUILDS.map((s) => `<option value="${s}" ${(app.build || (isCoach ? 'adult' : 'athletic')) === s ? 'selected' : ''}>${s}</option>`).join('')}
@@ -308,6 +312,13 @@ function renderInspector() {
         <select data-app-bool="freckles">
           <option value="false" ${!app.freckles ? 'selected' : ''}>No</option>
           <option value="true" ${app.freckles ? 'selected' : ''}>Yes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Braces</label>
+        <select data-app-bool="braces">
+          <option value="false" ${!app.braces ? 'selected' : ''}>No</option>
+          <option value="true" ${app.braces ? 'selected' : ''}>Yes</option>
         </select>
       </div>
       <div class="field">
@@ -403,6 +414,10 @@ function renderInspector() {
     el.addEventListener('input', () => {
       const k = el.getAttribute('data-app');
       app[k] = el.value;
+      if (k === 'shoeColor' && !app.shoeColorAlt) {
+        const altEl = inspectorEl.querySelector('[data-app="shoeColorAlt"]');
+        if (altEl) altEl.value = el.value;
+      }
       if (k === 'hairStyle') renderInspector();
     });
   });

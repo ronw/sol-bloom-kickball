@@ -25,13 +25,15 @@ const PARENT_PALETTES = [
 
 const TODDLER_PALETTES = [
   // Mikey (4yo boy, Matt N & Elle's wild little brother)
-  { skin: '#f5d5be', hairStyle: 'messy', hairColor: '#e6c25b', hat: 'capBackward', hatColor: '#ef4444', topStyle: 'striped', topColor: '#ef4444', topAccent: '#fef08a', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#f97316' },
+  { skin: '#eac09e', hairStyle: 'messy', hairColor: '#4a3121', hat: 'bikeHelmet', hatColor: '#ef4444', topStyle: 'polo', topColor: '#f8fafc', topAccent: '#cbd5e1', bottomStyle: 'shorts', bottomColor: '#2563eb', shoeColor: '#f97316' },
   // Lina (3.5yo girl, Jonny Dave's little sister & Coach J's daughter)
   { skin: '#e8be9e', hairStyle: 'pigtails', hairColor: '#3f2a1d', hat: 'none', hatColor: '#f472b6', topStyle: 'tee', topColor: '#fb7185', topAccent: '#fff1f2', bottomStyle: 'shorts', bottomColor: '#38bdf8', shoeColor: '#facc15' },
-  // Davy (3yo boy, Ali's little brother with super curly blonde hair)
-  { skin: '#f3cfb3', hairStyle: 'curls', hairColor: '#c9a23f', hat: 'none', hatColor: '#22c55e', topStyle: 'tee', topColor: '#22c55e', topAccent: '#dcfce7', bottomStyle: 'shorts', bottomColor: '#1d4ed8', shoeColor: '#ef4444' },
+  // Davy (3yo boy, Ali's little brother with super curly red hair)
+  { skin: '#f3cfb3', hairStyle: 'curls', hairColor: '#c2410c', hat: 'none', hatColor: '#22c55e', topStyle: 'tee', topColor: '#22c55e', topAccent: '#dcfce7', bottomStyle: 'shorts', bottomColor: '#1d4ed8', shoeColor: '#ef4444' },
   // Sammy (3yo wild chicken-impersonating brother of John O)
-  { skin: '#f7d8c4', hairStyle: 'messy', hairColor: '#141210', hat: 'none', hatColor: '#facc15', topStyle: 'tee', topColor: '#facc15', topAccent: '#fef9c3', bottomStyle: 'shorts', bottomColor: '#dc2626', shoeColor: '#f97316' }
+  { skin: '#f7d8c4', hairStyle: 'messy', hairColor: '#70573e', hat: 'none', hatColor: '#facc15', topStyle: 'tee', topColor: '#facc15', topAccent: '#fef9c3', bottomStyle: 'shorts', bottomColor: '#dc2626', shoeColor: '#f97316' },
+  // Celia (4yo little sister of Charles & Maia)
+  { skin: '#f5d5be', hairStyle: 'pigtails', hairColor: '#9c6b3b', hat: 'none', hatColor: '#38bdf8', topStyle: 'tee', topColor: '#a78bfa', topAccent: '#ede9fe', bottomStyle: 'shorts', bottomColor: '#334155', shoeColor: '#38bdf8' }
 ];
 
 export class BackgroundLife {
@@ -46,6 +48,7 @@ export class BackgroundLife {
     this._initParentsAndToddlers();
     this._initBasketballPlayers();
     this._initTrackRiders();
+    this._initOutfieldParkKids();
     this._initPigeonsAndSidewalk();
   }
 
@@ -79,7 +82,8 @@ export class BackgroundLife {
       { homeX: 882, homeY: 156, facing: 1, wanderPhase: 0 },
       { homeX: 1178, homeY: 156, facing: -1, wanderPhase: 2.1 },
       { homeX: 1332, homeY: 156, facing: 1, wanderPhase: 4.0 },
-      { homeX: 1015, homeY: 158, facing: -1, wanderPhase: 5.3 }
+      { homeX: 1015, homeY: 158, facing: -1, wanderPhase: 5.3 },
+      { homeX: 1295, homeY: 156, facing: -1, wanderPhase: 3.2 }
     ];
 
     this.toddlers = activeToddlers.map((t, idx) => {
@@ -192,6 +196,103 @@ export class BackgroundLife {
     ];
   }
 
+  _initOutfieldParkKids() {
+    // Known playground kids who hang out in the outfield (skating / hopscotch)
+    const rosterKids = loadActiveRoster().kids || [];
+    const maiaKid = rosterKids.find((k) => k.id === 'maia');
+    const maiaAppearance = maiaKid?.appearance || {
+      skin: '#f5d5be',
+      hairStyle: 'longWavy',
+      hairColor: '#9c6b3b',
+      hat: 'none',
+      hatColor: '#0284c7',
+      glasses: 'none',
+      topStyle: 'jersey',
+      topColor: '#0284c7',
+      topAccent: '#ffffff',
+      bottomStyle: 'shorts',
+      bottomColor: '#1e293b',
+      socksColor: '#ffffff',
+      shoeColor: '#0369a1',
+      build: 'slim',
+      headShape: 'heart',
+      expression: 'grin',
+      jerseyNum: '9',
+      braces: true
+    };
+
+    const tayStartMode = Math.random() < 0.55 ? 'hopscotch' : 'rollerSkate';
+    const taySkateLoop = [
+      { x: 742, y: 315 },
+      { x: 865, y: 278 },
+      { x: 938, y: 365 },
+      { x: 830, y: 472 },
+      { x: 722, y: 432 }
+    ];
+    const maiaSkateLoop = [
+      { x: 882, y: 254 },
+      { x: 1058, y: 248 },
+      { x: 1090, y: 332 },
+      { x: 928, y: 356 },
+      { x: 842, y: 298 }
+    ];
+
+    this.outfieldParkKids = [
+      {
+        id: 'tay_r',
+        name: 'Tay R',
+        neverPlaysKickball: true,
+        mode: tayStartMode, // 'hopscotch' | 'rollerSkate'
+        modeTimer: 16 + Math.random() * 10,
+        hopDir: 1,
+        chalkTimer: 1.4,
+        skateLoop: taySkateLoop,
+        wpIndex: 0,
+        x: tayStartMode === 'hopscotch' ? 704 : taySkateLoop[0].x,
+        y: tayStartMode === 'hopscotch' ? 565 : taySkateLoop[0].y,
+        speed: 78,
+        facing: 1,
+        scale: 0.84,
+        active: true,
+        appearance: {
+          skin: '#f3cfb3',
+          hairStyle: 'ponytail',
+          hairColor: '#3b281c',
+          hat: 'none',
+          hatColor: '#f472b6',
+          glasses: 'none',
+          topStyle: 'tee',
+          topColor: '#f472b6',
+          topAccent: '#fce7f3',
+          bottomStyle: 'shorts',
+          bottomColor: '#334155',
+          socksColor: '#ffffff',
+          shoeColor: '#ec4899',
+          build: 'compact',
+          heightScale: 0.84,
+          headShape: 'heart',
+          expression: 'cheerful',
+          prop: 'scrunchies'
+        }
+      },
+      {
+        id: 'maia',
+        name: 'Maia',
+        neverPlaysKickball: false,
+        mode: 'hockeySkate',
+        skateLoop: maiaSkateLoop,
+        wpIndex: 0,
+        x: maiaSkateLoop[0].x,
+        y: maiaSkateLoop[0].y,
+        speed: 96,
+        facing: 1,
+        scale: 0.94,
+        active: Math.random() < 0.72,
+        appearance: maiaAppearance
+      }
+    ];
+  }
+
   _initPigeonsAndSidewalk() {
     this.pigeons = [
       { x: 1055, y: 132, z: 0, vx: 0, vy: 0, flying: false, homeX: 1055, homeY: 132 },
@@ -291,7 +392,8 @@ export class BackgroundLife {
       toddler_mikey: ['matt_n', 'elle'],
       toddler_lina: ['jonny_dave'],
       toddler_davy: ['ali'],
-      toddler_sammy: ['john_o']
+      toddler_sammy: ['john_o'],
+      toddler_celia: ['charles', 'maia']
     };
     const siblingIds = SIBLING_MAP[toddler.id] || [];
     let chaser = fielders.find((f) => !f.isCoach && siblingIds.includes(f.kid?.id) && f.role !== 'C' && f.role !== 'P');
@@ -323,7 +425,7 @@ export class BackgroundLife {
     return true;
   }
 
-  update(dt, { isGettingDark = false, isNight = false, ball = null, paused = false, congressmanMode = false } = {}) {
+  update(dt, { isGettingDark = false, isNight = false, ball = null, paused = false, congressmanMode = false, activeKidIds = null } = {}) {
     this.time += dt;
     if (!paused && this.interferenceCooldown > 0) this.interferenceCooldown -= dt;
 
@@ -507,7 +609,49 @@ export class BackgroundLife {
       }
     }
 
-    // 4. Live Ball Interference Check (Mikey cruising the track, other track riders & Basketball players)
+    // 3b. Update Outfield Park Kids (Tay R hopscotch/roller skating & Maia hockey skating when not in the kickball lineup)
+    for (const pk of this.outfieldParkKids || []) {
+      const playingKickball = !pk.neverPlaysKickball && activeKidIds && activeKidIds.has(pk.id);
+      pk.visible = pk.active && !isNight && !playingKickball;
+      if (!pk.visible) continue;
+
+      if (pk.id === 'tay_r') {
+        pk.modeTimer -= dt;
+        if (pk.modeTimer <= 0) {
+          pk.mode = pk.mode === 'hopscotch' ? 'rollerSkate' : 'hopscotch';
+          pk.modeTimer = 18 + Math.random() * 10;
+        }
+        if (pk.mode === 'hopscotch') {
+          // Hop up and down the lower hopscotch chalk court (x≈704, y: 470..572)
+          const targetY = pk.hopDir > 0 ? 570 : 472;
+          const arrived = moveToward(pk, 704, targetY, 34 * dt);
+          pk.facing = pk.hopDir > 0 ? 1 : -1;
+          pk.chalkTimer -= dt;
+          if (pk.chalkTimer <= 0) {
+            pk.chalkTimer = 1.6 + Math.random() * 1.1;
+            this.spawnChalkPuff(pk.x, pk.y, ['#60a5fa', '#f87171', '#facc15', '#c084fc']);
+          }
+          if (arrived) pk.hopDir *= -1;
+        } else {
+          const wp = pk.skateLoop[pk.wpIndex];
+          const dx = wp.x - pk.x;
+          if (Math.abs(dx) > 4) pk.facing = dx >= 0 ? 1 : -1;
+          if (moveToward(pk, wp.x, wp.y, pk.speed * dt)) {
+            pk.wpIndex = (pk.wpIndex + 1) % pk.skateLoop.length;
+          }
+        }
+      } else {
+        // Maia skating around the outfield with her hockey stick
+        const wp = pk.skateLoop[pk.wpIndex];
+        const dx = wp.x - pk.x;
+        if (Math.abs(dx) > 4) pk.facing = dx >= 0 ? 1 : -1;
+        if (moveToward(pk, wp.x, wp.y, pk.speed * dt)) {
+          pk.wpIndex = (pk.wpIndex + 1) % pk.skateLoop.length;
+        }
+      }
+    }
+
+    // 4. Live Ball Interference Check (Mikey cruising the track, other track riders, outfield skaters & Basketball players)
     if (ball && ball.mode === 'inPlay' && ball.z < 36 && this.interferenceCooldown <= 0) {
       const bystanders = [];
       for (const tod of this.toddlers) {
@@ -530,6 +674,18 @@ export class BackgroundLife {
             label: r.mode === 'bike' ? 'bike' : 'scooter',
             hitRadius: 19,
             triggerChance: 0.30
+          });
+        }
+      }
+      for (const pk of this.outfieldParkKids || []) {
+        if (pk.visible && pk.mode !== 'hopscotch') {
+          bystanders.push({
+            x: pk.x,
+            y: pk.y,
+            label: pk.mode === 'hockeySkate' ? 'hockey' : 'roller skates',
+            name: pk.name,
+            hitRadius: 19,
+            triggerChance: 0.28
           });
         }
       }
@@ -841,6 +997,28 @@ export class BackgroundLife {
             appearance: r.appearance,
             facing: r.facing,
             anim: r.mode,
+            animTime: this.time,
+            shadowStretch,
+            shadowAngle
+          });
+        }
+      });
+    }
+
+    // Outfield park kids (Tay R roller skating / hopscotch & Maia hockey skating when not in the game)
+    for (const pk of this.outfieldParkKids || []) {
+      if (!pk.visible) continue;
+      list.push({
+        y: pk.y,
+        draw: (ctx) => {
+          drawCharacter(ctx, {
+            x: pk.x,
+            y: pk.y,
+            kind: 'kid',
+            scale: pk.scale || 0.92,
+            appearance: pk.appearance,
+            facing: pk.facing,
+            anim: pk.mode,
             animTime: this.time,
             shadowStretch,
             shadowAngle

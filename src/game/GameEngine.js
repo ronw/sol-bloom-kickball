@@ -898,6 +898,8 @@ export class GameEngine {
     // Update camera zoom & center smoothly
     this._updateCamera(dt);
 
+    const activeKidIds = new Set((this.teams || []).flatMap((t) => (t.roster || []).map((k) => k.id)));
+
     // If in Pause Water Break, freeze match state while kids run to benches & sip water,
     // while keeping background park life (basketball, parents, track riders, sidewalk) alive!
     if (this.isPausedWaterBreak) {
@@ -907,7 +909,8 @@ export class GameEngine {
         isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
         ball: null,
         paused: true,
-        congressmanMode: this.solBloom.congressmanMode
+        congressmanMode: this.solBloom.congressmanMode,
+        activeKidIds
       });
       return;
     }
@@ -919,7 +922,8 @@ export class GameEngine {
         isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
         isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
         ball: null,
-        congressmanMode: this.solBloom.congressmanMode
+        congressmanMode: this.solBloom.congressmanMode,
+        activeKidIds
       });
       return;
     }
@@ -929,7 +933,8 @@ export class GameEngine {
       isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
       isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,
       ball: this.ball,
-      congressmanMode: this.solBloom.congressmanMode
+      congressmanMode: this.solBloom.congressmanMode,
+      activeKidIds
     });
     for (const ev of bgEvents) {
       if (ev.type === 'toddlerEnteredField') {
