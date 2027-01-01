@@ -49,7 +49,7 @@ export class GameEngine {
     this.backgroundLife = new BackgroundLife();
 
     this.animTime = 0;
-    this.state = 'TITLE'; // 'TITLE' | 'RPS_SHOOT' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'PLAYER_PITCH_METER' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
+    this.state = 'TITLE'; // 'TITLE' | 'RPS_SHOOT' | 'BATTER_READY' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
     this.stateTimer = 0;
     this.rps = null;
 
@@ -189,16 +189,12 @@ export class GameEngine {
     this.batterEntity = null;
     this.gateTraveler = null;
 
-    // 4-Zone Precision + Slingshot Pitching UI state
+    // Slingshot Pitching UI state
     this.pitchUI = {
       typeIndex: 0,
       aimOffset: 0,
-      meterPos: 0.5,
-      meterDir: 1,
-      goldHalfWidth: 0.055,
-      greenHalfWidth: 0.16,
-      yellowHalfWidth: 0.27,
       slingshotActive: false,
+      slingshotSource: null, // 'drag' | 'key'
       slingshotPull: 0,
       slingshotOverPulled: false,
       slingshotLabel: ''
@@ -237,7 +233,6 @@ export class GameEngine {
       this._spawnHalfInningPositions();
       const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
       if (this.ball.mode === 'held') this.ball.attachTo(pitcher);
-      this._computePitchMeterZones();
       this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, `NEW PITCHER: ${pitcher.kid.name.toUpperCase()}!`, '#38bdf8');
     }
     this.onUIChange();
@@ -247,7 +242,7 @@ export class GameEngine {
   cycleUserDefensiveShift(dir = 1) {
     this.userShiftIndex = (this.userShiftIndex + dir + DEFENSIVE_SHIFTS.length) % DEFENSIVE_SHIFTS.length;
     const shift = DEFENSIVE_SHIFTS[this.userShiftIndex];
-    if (!this.isUserTeamBatting() && ['PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'].includes(this.state)) {
+    if (!this.isUserTeamBatting() && this.state === 'PLAYER_PITCH_AIM') {
       this._spawnHalfInningPositions();
       const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
       if (this.ball.mode === 'held') this.ball.attachTo(pitcher);
@@ -644,19 +639,6 @@ export class GameEngine {
     this._enterPitchReadyState();
   }
 
-  _computePitchMeterZones() {
-    const team = this.getFieldingTeam();
-    const pitcher = this.getActivePitcher(team);
-    const pSkill = pitcher?.stats?.pitching || 7;
-    const stamina = this.getPitcherStamina(team);
-    const staminaMult = 0.62 + 0.38 * (stamina / 100);
-    const dealingBonus = this.pitcherStrikeStreak >= 2 ? 1.25 : 1.0;
-
-    this.pitchUI.goldHalfWidth = Math.min(0.09, (0.032 + pSkill * 0.0045) * staminaMult * dealingBonus);
-    this.pitchUI.greenHalfWidth = Math.min(0.22, (0.095 + pSkill * 0.011) * staminaMult);
-    this.pitchUI.yellowHalfWidth = Math.min(0.34, this.pitchUI.greenHalfWidth + 0.105);
-  }
-
   _enterPitchReadyState() {
     if (this.isUserTeamBatting()) {
       // Wait for the batter to signal READY before the AI pitcher winds up!
@@ -664,13 +646,11 @@ export class GameEngine {
       this.stateTimer = 0;
     } else {
       this.pitchUI.aimOffset = 0;
-      this.pitchUI.meterPos = 0.12;
-      this.pitchUI.meterDir = 1;
       this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotSource = null;
       this.pitchUI.slingshotPull = 0;
       this.pitchUI.slingshotOverPulled = false;
       this.pitchUI.slingshotLabel = '';
-      this._computePitchMeterZones();
       this.state = 'PLAYER_PITCH_AIM';
       this.stateTimer = 0;
     }
@@ -821,10 +801,6 @@ export class GameEngine {
         this._updatePlayerPitchAim(dt, inputFrame);
         break;
 
-      case 'PLAYER_PITCH_METER':
-        this._updatePlayerPitchMeter(dt, inputFrame);
-        break;
-
       case 'PITCHING':
         this._updatePitchInFlight(dt, inputFrame);
         break;
@@ -858,10 +834,9 @@ export class GameEngine {
   }
 
   _updateCamera(dt) {
-    const duelStates = ['BATTER_READY', 'PRE_PITCH', 'PITCHING', 'PLAYER_PITCH_AIM', 'PLAYER_PITCH_METER'];
+    const duelStates = ['BATTER_READY', 'PRE_PITCH', 'PITCHING', 'PLAYER_PITCH_AIM'];
     const wantZoom = !this.isPausedWaterBreak && duelStates.includes(this.state);
-    const duelZoom = (this.isUserTeamBatting() && this.battingController.modeId === 'sweetSpot') ? 1.62 : 1.48;
-    this.camera.targetZoom = wantZoom ? duelZoom : 1.0;
+    this.camera.targetZoom = wantZoom ? 1.48 : 1.0;
     this.camera.targetCx = wantZoom ? 1565 : LOGICAL_WIDTH * 0.5;
     this.camera.targetCy = wantZoom ? 706 : LOGICAL_HEIGHT * 0.5;
 
@@ -920,6 +895,83 @@ export class GameEngine {
     this.state = 'PITCHING';
   }
 
+  _updateSlingshotPitchLabel(pullRatio) {
+    const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
+    const overPulled = pullRatio >= 0.88 && baseType !== 'bouncy';
+    this.pitchUI.slingshotOverPulled = overPulled;
+
+    if (overPulled) {
+      this.pitchUI.slingshotLabel = '⚠️ OVER-PULL (BOUNCY!)';
+    } else if (baseType === 'bouncy') {
+      this.pitchUI.slingshotLabel = `BOUNCY BAIT (${Math.round(pullRatio * 100)}%)`;
+    } else if (baseType === 'curve') {
+      this.pitchUI.slingshotLabel = `SPIN CURVE (${Math.round(pullRatio * 100)}%)`;
+    } else if (pullRatio < 0.36) {
+      this.pitchUI.slingshotLabel = `CHANGEUP (${Math.round(pullRatio * 100)}%)`;
+    } else if (pullRatio < 0.72) {
+      this.pitchUI.slingshotLabel = `SMOOTH ROLL (${Math.round(pullRatio * 100)}%)`;
+    } else {
+      this.pitchUI.slingshotLabel = `HEATER (${Math.round(pullRatio * 100)}%)`;
+    }
+    return overPulled;
+  }
+
+  _launchSlingshotPitch(pullRatio, overPulled) {
+    const team = this.getFieldingTeam();
+    const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
+    const pSkill = pitcher?.kid?.stats?.pitching || 7;
+    const stamina = this.getPitcherStamina(team);
+    const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
+
+    // Map pull distance to speed (155..268 px/s) & pitch type!
+    const speedOverride = 152 + pullRatio * (102 + pSkill * 1.8);
+    let pType = baseType;
+    if (baseType === 'fast' || baseType === 'slow') {
+      pType = pullRatio < 0.36 ? 'slow' : 'fast';
+    }
+
+    // Fresh arms & "DEALING!" streak slightly widen the Gold sweet-spot pull bands
+    const goldExpand = (stamina >= 65 ? 0.015 : 0) + (this.pitcherStrikeStreak >= 2 ? 0.025 : 0);
+    const inSmoothGold = pullRatio >= (0.50 - goldExpand) && pullRatio <= (0.68 + goldExpand);
+    const inHeaterGold = pullRatio >= (0.76 - goldExpand * 0.6) && pullRatio <= Math.min(0.87, 0.84 + goldExpand * 0.6);
+
+    let pitchTier = 'green';
+    let smoothQuality = 0.88;
+    if (overPulled) {
+      pitchTier = 'red';
+      smoothQuality = 0.22;
+      this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'OVER-PULLED — BOUNCY!', '#ef4444');
+    } else if (inSmoothGold || inHeaterGold) {
+      pitchTier = 'gold';
+      smoothQuality = 1.0;
+      this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, '✨ PERFECT ROLL!', '#fde047');
+      this._spawnImpactRing(MOUND.x, MOUND.y, '#fde047', 42);
+    }
+
+    if (pitcher) {
+      pitcher.anim = 'pitch';
+      team.staminaMap[pitcher.id] = Math.max(15, stamina - 3.8);
+    }
+
+    if (pType === this.lastPitchType) this.repeatPitchCount += 1;
+    else {
+      this.lastPitchType = pType;
+      this.repeatPitchCount = 1;
+    }
+
+    this.ball.launchPitch({
+      type: pType,
+      aimOffset: this.pitchUI.aimOffset,
+      smoothQuality,
+      pitchTier,
+      pitcherSkill: pSkill,
+      speedOverride
+    });
+    this.aiSwingDecided = false;
+    this.aftertouchBouncedNotified = false;
+    this.state = 'PITCHING';
+  }
+
   _updatePlayerPitchAim(dt, inputFrame) {
     // 1-key Team Captain Defensive Shift (Q / E)
     if (inputFrame.justPressedAdvance) {
@@ -930,7 +982,7 @@ export class GameEngine {
 
     if (inputFrame.directPitchIndex !== null) {
       this.pitchUI.typeIndex = inputFrame.directPitchIndex % PITCH_TYPES.length;
-    } else if (inputFrame.justPressedPitchCycle || inputFrame.justPressedB) {
+    } else if (inputFrame.justPressedPitchCycle || (inputFrame.justPressedB && !this.pitchUI.slingshotActive)) {
       this.pitchUI.typeIndex = (this.pitchUI.typeIndex + 1) % PITCH_TYPES.length;
     }
 
@@ -955,6 +1007,7 @@ export class GameEngine {
     if (inputFrame.canvasTap && isPointOnShiftPill(inputFrame.canvasTap)) {
       this.cycleUserDefensiveShift(1);
       this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotSource = null;
       this.pitchUI.slingshotPull = 0;
       return;
     }
@@ -965,16 +1018,23 @@ export class GameEngine {
       if (idx >= 0 && idx < PITCH_TYPES.length) {
         this.pitchUI.typeIndex = idx;
         this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotSource = null;
         this.pitchUI.slingshotPull = 0;
         return;
       }
     }
 
-    // --- SLINGSHOT PULL-BACK & RELEASE PITCHING (Mouse / Touch) ---
+    // Fine keyboard/stick aim across Home Plate when not actively dragging
+    if (Math.abs(inputFrame.moveX) > 0.08 && this.pitchUI.slingshotSource !== 'drag') {
+      this.pitchUI.aimOffset = Math.max(-36, Math.min(36, this.pitchUI.aimOffset + inputFrame.moveX * 78 * dt));
+    }
+
+    // --- 1. SLINGSHOT PULL-BACK & RELEASE PITCHING (Mouse / Touch Drag) ---
     const drag = inputFrame.drag;
     if (drag && (drag.active || drag.justReleased || drag.canceled) && !isPointOnPitchBar(drag.startNorm) && !isPointOnShiftPill(drag.startNorm)) {
       if (drag.canceled || inputFrame.justPressedB) {
         this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotSource = null;
         this.pitchUI.slingshotPull = 0;
         this.pitchUI.slingshotOverPulled = false;
         this.pitchUI.slingshotLabel = '';
@@ -1001,27 +1061,12 @@ export class GameEngine {
         this.pitchUI.aimOffset = Math.max(-36, Math.min(36, latProj * 46));
         const pullRatio = Math.max(0.12, Math.min(1, (pullDist - minPull) / (maxPull - minPull)));
         this.pitchUI.slingshotActive = true;
+        this.pitchUI.slingshotSource = 'drag';
         this.pitchUI.slingshotPull = pullRatio;
-
-        const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
-        const overPulled = pullRatio >= 0.88 && baseType !== 'bouncy';
-        this.pitchUI.slingshotOverPulled = overPulled;
-
-        if (overPulled) {
-          this.pitchUI.slingshotLabel = '⚠️ OVER-PULL (BOUNCY!)';
-        } else if (baseType === 'bouncy') {
-          this.pitchUI.slingshotLabel = `BOUNCY BAIT (${Math.round(pullRatio * 100)}%)`;
-        } else if (baseType === 'curve') {
-          this.pitchUI.slingshotLabel = `SPIN CURVE (${Math.round(pullRatio * 100)}%)`;
-        } else if (pullRatio < 0.36) {
-          this.pitchUI.slingshotLabel = `CHANGEUP (${Math.round(pullRatio * 100)}%)`;
-        } else if (pullRatio < 0.72) {
-          this.pitchUI.slingshotLabel = `SMOOTH ROLL (${Math.round(pullRatio * 100)}%)`;
-        } else {
-          this.pitchUI.slingshotLabel = `HEATER (${Math.round(pullRatio * 100)}%)`;
-        }
+        this._updateSlingshotPitchLabel(pullRatio);
       } else {
         this.pitchUI.slingshotActive = drag.active;
+        this.pitchUI.slingshotSource = drag.active ? 'drag' : null;
         this.pitchUI.slingshotPull = 0;
         this.pitchUI.slingshotOverPulled = false;
         this.pitchUI.slingshotLabel = 'PULL BACK TO PITCH';
@@ -1031,6 +1076,7 @@ export class GameEngine {
         const pullRatio = this.pitchUI.slingshotPull;
         const overPulled = this.pitchUI.slingshotOverPulled;
         this.pitchUI.slingshotActive = false;
+        this.pitchUI.slingshotSource = null;
         this.pitchUI.slingshotPull = 0;
         this.pitchUI.slingshotOverPulled = false;
         this.pitchUI.slingshotLabel = '';
@@ -1038,149 +1084,45 @@ export class GameEngine {
         if (pullRatio < 0.12) {
           return; // Released near center -> canceled pitch!
         }
-
-        const team = this.getFieldingTeam();
-        const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
-        const pSkill = pitcher?.kid?.stats?.pitching || 7;
-        const baseType = PITCH_TYPES[this.pitchUI.typeIndex].id;
-
-        // Map pull distance to speed (155..268 px/s) & pitch type!
-        const speedOverride = 152 + pullRatio * (102 + pSkill * 1.8);
-        let pType = baseType;
-        if (baseType === 'fast' || baseType === 'slow') {
-          pType = pullRatio < 0.36 ? 'slow' : 'fast';
-        }
-
-        let pitchTier = 'green';
-        let smoothQuality = 0.88;
-        if (overPulled) {
-          pitchTier = 'red';
-          smoothQuality = 0.22;
-          this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'OVER-PULLED — BOUNCY!', '#ef4444');
-        } else if ((pullRatio >= 0.50 && pullRatio <= 0.68) || (pullRatio >= 0.76 && pullRatio <= 0.84)) {
-          pitchTier = 'gold';
-          smoothQuality = 1.0;
-          this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, '✨ PERFECT ROLL!', '#fde047');
-          this._spawnImpactRing(MOUND.x, MOUND.y, '#fde047', 42);
-        }
-
-        if (pitcher) {
-          pitcher.anim = 'pitch';
-          const curStam = this.getPitcherStamina(team);
-          team.staminaMap[pitcher.id] = Math.max(15, curStam - 3.8);
-        }
-
-        if (pType === this.lastPitchType) this.repeatPitchCount += 1;
-        else {
-          this.lastPitchType = pType;
-          this.repeatPitchCount = 1;
-        }
-
-        this.ball.launchPitch({
-          type: pType,
-          aimOffset: this.pitchUI.aimOffset,
-          smoothQuality,
-          pitchTier,
-          pitcherSkill: pSkill,
-          speedOverride
-        });
-        this.aiSwingDecided = false;
-        this.aftertouchBouncedNotified = false;
-        this.state = 'PITCHING';
+        this._launchSlingshotPitch(pullRatio, overPulled);
       }
       return;
     }
 
-    // Keyboard / Gamepad Aim + Classic 4-Zone Meter fallback
-    this.pitchUI.aimOffset = Math.max(-36, Math.min(36, this.pitchUI.aimOffset + inputFrame.moveX * 78 * dt));
-
-    if (inputFrame.justPressedA && !drag?.justStarted) {
-      this.pitchUI.meterPos = 0.08;
-      this.pitchUI.meterDir = 1;
-      this.state = 'PLAYER_PITCH_METER';
-    }
-  }
-
-  _updatePlayerPitchMeter(dt, inputFrame) {
-    this.pitchUI.meterPos += this.pitchUI.meterDir * 1.62 * dt;
-    if (this.pitchUI.meterPos >= 1) {
-      this.pitchUI.meterPos = 1;
-      this.pitchUI.meterDir = -1;
-    } else if (this.pitchUI.meterPos <= 0) {
-      this.pitchUI.meterPos = 0;
-      this.pitchUI.meterDir = 1;
+    // --- 2. SLINGSHOT HOLD-TO-PULL & RELEASE PITCHING (Keyboard Space / Gamepad A) ---
+    if (this.pitchUI.slingshotSource === 'key' && inputFrame.justPressedB) {
+      this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotSource = null;
+      this.pitchUI.slingshotPull = 0;
+      this.pitchUI.slingshotOverPulled = false;
+      this.pitchUI.slingshotLabel = '';
+      return;
     }
 
-    // Release A (or tap A again) locks the 4-Zone Precision Pitching Meter!
-    if (inputFrame.justReleasedA || inputFrame.justPressedA) {
-      const dist = Math.abs(this.pitchUI.meterPos - 0.5);
-      let pitchTier = 'red';
-      let smoothQuality = 0.22;
-      if (dist <= this.pitchUI.goldHalfWidth) {
-        pitchTier = 'gold';
-        smoothQuality = 1.0;
-        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, '✨ PERFECT ROLL!', '#fde047');
-        this._spawnImpactRing(MOUND.x, MOUND.y, '#fde047', 42);
-      } else if (dist <= this.pitchUI.greenHalfWidth) {
-        pitchTier = 'green';
-        smoothQuality = 0.88;
-      } else if (dist <= this.pitchUI.yellowHalfWidth) {
-        pitchTier = 'yellow';
-        smoothQuality = 0.65;
-        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'MEATBALL!', '#fb923c');
-      } else {
-        pitchTier = 'red';
-        smoothQuality = 0.2;
-        this._spawnFloatingCallout(MOUND.x, MOUND.y - 68, 'SLOPPY BOUNCY!', '#ef4444');
-      }
+    if (inputFrame.isDownA && (!drag || !drag.active)) {
+      this.pitchUI.slingshotActive = true;
+      this.pitchUI.slingshotSource = 'key';
+      this.pitchUI.slingshotPull = Math.min(1, this.pitchUI.slingshotPull + 0.92 * dt);
+      this._updateSlingshotPitchLabel(this.pitchUI.slingshotPull);
+      return;
+    }
 
-      const team = this.getFieldingTeam();
-      const pitcher = this.fielders.find((f) => f.role === 'P') || this.fielders[0];
-      if (pitcher) {
-        pitcher.anim = 'pitch';
-        const curStam = this.getPitcherStamina(team);
-        team.staminaMap[pitcher.id] = Math.max(15, curStam - 4.2);
-      }
-
-      const pType = PITCH_TYPES[this.pitchUI.typeIndex].id;
-      if (pType === this.lastPitchType) this.repeatPitchCount += 1;
-      else {
-        this.lastPitchType = pType;
-        this.repeatPitchCount = 1;
-      }
-
-      this.ball.launchPitch({
-        type: pType,
-        aimOffset: this.pitchUI.aimOffset,
-        smoothQuality,
-        pitchTier,
-        pitcherSkill: pitcher?.kid?.stats?.pitching || 7
-      });
-      this.aiSwingDecided = false;
-      this.aftertouchBouncedNotified = false;
-      this.state = 'PITCHING';
+    if (this.pitchUI.slingshotSource === 'key' && inputFrame.justReleasedA) {
+      const pullRatio = Math.max(0.22, this.pitchUI.slingshotPull);
+      const overPulled = this._updateSlingshotPitchLabel(pullRatio);
+      this.pitchUI.slingshotActive = false;
+      this.pitchUI.slingshotSource = null;
+      this.pitchUI.slingshotPull = 0;
+      this.pitchUI.slingshotOverPulled = false;
+      this.pitchUI.slingshotLabel = '';
+      this._launchSlingshotPitch(pullRatio, overPulled);
     }
   }
 
   _updatePitchInFlight(dt, inputFrame) {
     if (this.isUserTeamBatting()) {
-      // Human batter controls (supports all 3 Batting Modes!)
+      // Human batter controls (Slingshot Pull)
       const intent = this.battingController.update(dt, inputFrame, true);
-      const hud = this.battingController.getHUDState();
-
-      // Animate 2-Tap Run-Up approach toward Home Plate!
-      if (this.batterEntity) {
-        if (hud.runUpActive) {
-          const p = Math.min(1, hud.runUpProgress);
-          this.batterEntity.x = BATTER_APPROACH.x + 20 * (1 - p) - 14 * p;
-          this.batterEntity.y = BATTER_APPROACH.y + 12 * (1 - p) - 8 * p;
-          this.batterEntity.anim = 'run';
-        } else if (intent.checkedKick) {
-          this.batterEntity.x = BATTER_APPROACH.x;
-          this.batterEntity.y = BATTER_APPROACH.y;
-          this.batterEntity.anim = 'idle';
-        }
-      }
 
       if (intent.kickTriggered) {
         this._attemptBatterKick(intent);
@@ -2941,7 +2883,7 @@ export class GameEngine {
       const hidePitcherNameForBadge =
         f.role === 'P' &&
         !this.isUserTeamBatting() &&
-        (this.state === 'PLAYER_PITCH_AIM' || this.state === 'PLAYER_PITCH_METER' || this.state === 'PITCHING');
+        (this.state === 'PLAYER_PITCH_AIM' || this.state === 'PITCHING');
 
       renderList.push({
         y: f.y,

@@ -1,7 +1,7 @@
 /**
  * Sol Bloom Kickball — Unified Cross-Platform Input Manager
  *
- * Bridges Touchscreen (Virtual Stick + Action Buttons + Direct Canvas Base/Runner Taps),
+ * Bridges Touchscreen (Direct Canvas Slingshot Drag + Context Action Pills),
  * Handheld Gaming Consoles (HTML5 Gamepad API), and Laptop (Keyboard + Mouse).
  */
 
@@ -20,12 +20,9 @@ export class InputManager {
     this.prevRet = false;
     this.prevReadyKey = false;
 
-    // Touch virtual controls state (Slingshot uses direct canvas drag; virtual gamepad is optional or auto-enabled for stick modes)
+    // Touch device & mobile context pill buttons (SEND 'EM / BACK / PEG 'EM)
     this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    this.showTouchControls = false;
-    this.userToggledTouchPad = false;
-    this.touchStick = { active: false, id: null, startX: 0, startY: 0, dx: 0, dy: 0 };
-    this.touchButtons = { a: false, b: false, cancelA: false, adv: false, ret: false, pitchNext: false };
+    this.touchButtons = { a: false, adv: false, ret: false };
 
     // Canvas pointer / tap / slingshot drag state (in normalized 0..1 coordinates)
     this.pointer = { x: 960, y: 540, down: false, justTapped: false, rightDown: false, movedRecently: false };
@@ -222,100 +219,10 @@ export class InputManager {
     });
   }
 
-  /**
-   * Binds DOM touch HUD elements (virtual thumbstick, A/B buttons, Run/Back pills).
-   */
-  bindTouchHUD({ stickZone, stickKnob, btnA, btnB, btnRun, btnBack, btnPitch }) {
-    if (stickZone && stickKnob) {
-      const getMaxR = () => Math.max(26, (stickZone.clientWidth || 120) * 0.34);
-      stickZone.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this._notifyInteraction('touch');
-        stickZone.setPointerCapture(e.pointerId);
-        const rect = stickZone.getBoundingClientRect();
-        this.touchStick.active = true;
-        this.touchStick.id = e.pointerId;
-        this.touchStick.startX = rect.left + rect.width / 2;
-        this.touchStick.startY = rect.top + rect.height / 2;
-        this._updateStick(e.clientX, e.clientY, getMaxR(), stickKnob);
-      });
-
-      stickZone.addEventListener('pointermove', (e) => {
-        if (!this.touchStick.active || e.pointerId !== this.touchStick.id) return;
-        this._updateStick(e.clientX, e.clientY, getMaxR(), stickKnob);
-      });
-
-      const endStick = (e) => {
-        if (!this.touchStick.active || e.pointerId !== this.touchStick.id) return;
-        this.touchStick.active = false;
-        this.touchStick.dx = 0;
-        this.touchStick.dy = 0;
-        stickKnob.style.transform = 'translate(-50%, -50%)';
-      };
-      stickZone.addEventListener('pointerup', endStick);
-      stickZone.addEventListener('pointercancel', endStick);
-    }
-
-    const bindHoldBtn = (el, key, allowSlideOffCancel = false) => {
-      if (!el) return;
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this._notifyInteraction('touch');
-        el.setPointerCapture(e.pointerId);
-        this.touchButtons[key] = true;
-        el.classList.add('pressed');
-      });
-      if (allowSlideOffCancel) {
-        el.addEventListener('pointermove', (e) => {
-          if (!this.touchButtons[key]) return;
-          const rect = el.getBoundingClientRect();
-          const out = e.clientX < rect.left - 24 || e.clientX > rect.right + 24 ||
-                      e.clientY < rect.top - 24 || e.clientY > rect.bottom + 24;
-          if (out) {
-            // Sliding thumb off Kick button cancels kick cleanly!
-            this.touchButtons.cancelA = true;
-            this.touchButtons[key] = false;
-            el.classList.remove('pressed');
-          }
-        });
-      }
-      const release = (e) => {
-        e.preventDefault();
-        this.touchButtons[key] = false;
-        el.classList.remove('pressed');
-      };
-      el.addEventListener('pointerup', release);
-      el.addEventListener('pointercancel', release);
-    };
-
-    bindHoldBtn(btnA, 'a', true);
-    bindHoldBtn(btnB, 'b', false);
-    bindHoldBtn(btnRun, 'adv', false);
-    bindHoldBtn(btnBack, 'ret', false);
-    bindHoldBtn(btnPitch, 'pitchNext', false);
-  }
-
   _isForcedLandscape() {
     return typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(max-width: 900px) and (orientation: portrait) and (pointer: coarse), (max-width: 640px) and (orientation: portrait)').matches;
-  }
-
-  _updateStick(clientX, clientY, maxR, knob) {
-    const sdx = clientX - this.touchStick.startX;
-    const sdy = clientY - this.touchStick.startY;
-    let dx = this._isForcedLandscape() ? sdy : sdx;
-    let dy = this._isForcedLandscape() ? -sdx : sdy;
-    const dist = Math.hypot(dx, dy);
-    if (dist > maxR) {
-      dx = (dx / dist) * maxR;
-      dy = (dy / dist) * maxR;
-    }
-    this.touchStick.dx = dx / maxR;
-    this.touchStick.dy = dy / maxR;
-    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
   }
 
   _clientToNorm(clientX, clientY) {
@@ -347,19 +254,13 @@ export class InputManager {
 
     let downA = this.keys.has('Space') || this.keys.has('Enter') || this.pointer.down || this.touchButtons.a;
     let downReadyKey = this.keys.has('Space') || this.keys.has('Enter') || this.keys.has('KeyR') || this.touchButtons.a;
-    let downB = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('KeyF') || this.pointer.rightDown || this.touchButtons.b;
-    let downPitchCycle = this.keys.has('Tab') || this.keys.has('KeyR') || this.touchButtons.pitchNext;
+    let downB = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('KeyF') || this.pointer.rightDown;
+    let downPitchCycle = this.keys.has('Tab') || this.keys.has('KeyR');
     let downPause = this.keys.has('Escape') || this.keys.has('KeyP');
     let downAdv = this.keys.has('KeyE') || this.touchButtons.adv;
     let downRet = this.keys.has('KeyQ') || this.touchButtons.ret;
 
-    // 2. Touch virtual stick
-    if (this.touchStick.active) {
-      mx += this.touchStick.dx;
-      my += this.touchStick.dy;
-    }
-
-    // 3. Gamepad API (handheld consoles & controllers)
+    // 2. Gamepad API (handheld consoles & controllers)
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const gp of pads) {
       if (!gp || !gp.connected) continue;
@@ -391,11 +292,7 @@ export class InputManager {
       my /= mag;
     }
 
-    let canceledA = false;
-    if (this.touchButtons.cancelA) {
-      canceledA = true;
-      this.touchButtons.cancelA = false;
-    }
+    const canceledA = false;
 
     const deltaXNorm = this._drag.active
       ? (this._drag.currNorm.x - this._drag.prevNorm.x)

@@ -50,14 +50,8 @@
           ☰
         </button>
         <div id="toolbar-secondary">
-          <button id="btn-cycle-kickmode" class="hud-pill" title="Switch Batting Control Mode">
-            👟 Kick: Slingshot Pull
-          </button>
           <button id="btn-controls-help" class="hud-pill" title="Show Keyboard, Mouse &amp; Controller Shortcuts [H]">
             ⌨️ Controls<span class="kb-hint"> [H]</span>
-          </button>
-          <button id="btn-toggle-touch" class="hud-pill" title="Toggle On-Screen Virtual Gamepad">
-            🎮 Touch Pad
           </button>
           <a href="roster-editor.html" id="link-roster" class="hud-pill link-pill" title="Preview &amp; Customize Kids and Coach">
             🧢 Roster
@@ -85,7 +79,7 @@
               Call defensive shifts, yell <strong>"PEG 'EM!"</strong> or <strong>"SEND 'EM!"</strong>, and play till the streetlights turn on.
             </p>
 
-            <!-- Match Length & Batting Mode Selectors -->
+            <!-- Match Length Selector -->
             <div class="setup-panel">
               <div class="setup-row">
                 <span class="setup-label">Match Length:</span>
@@ -95,16 +89,6 @@
                   <button type="button" class="choice-pill" data-innings="9">🏟️ 9 Innings</button>
                 </div>
               </div>
-              <div class="setup-row">
-                <span class="setup-label">Kick Style:</span>
-                <div class="pill-group" id="batting-mode-selector">
-                  <button type="button" class="choice-pill active" data-batmode="slingshot">Slingshot Pull</button>
-                  <button type="button" class="choice-pill" data-batmode="pureTiming">1-Tap Timing</button>
-                  <button type="button" class="choice-pill" data-batmode="sweetSpot">Foot Reticle</button>
-                  <button type="button" class="choice-pill" data-batmode="runUp">2-Tap Run-Up</button>
-                </div>
-              </div>
-              <div id="batting-mode-desc" class="setup-hint"></div>
             </div>
 
             <div class="modal-actions">
@@ -165,7 +149,7 @@
         <div class="modal-card">
           <div class="badge-tag">TEAM CAPTAIN MOUND CALL</div>
           <h2>Choose Your Pitcher</h2>
-          <p class="subtitle">Fresh arms have wider Gold &amp; Green Smooth-Roll zones and steadier spin aftertouch!</p>
+          <p class="subtitle">Fresh arms have wider Gold sweet spots and steadier spin aftertouch!</p>
           <div id="pitcher-list" class="pitcher-grid"></div>
           <div class="modal-actions" style="margin-top:16px;">
             <button id="btn-close-pitcher" class="secondary-btn">Keep Current Pitcher</button>
@@ -180,11 +164,11 @@
           <h2>How to Play Sol Bloom Kickball</h2>
           <div class="shortcuts-grid">
             <div class="shortcut-box">
-              <h3>🔴 At Bat (Slingshot Pull + Ready!)</h3>
+              <h3>🔴 At Bat (Slingshot Pull)</h3>
               <ul>
                 <li><strong>Ready First:</strong> Tap <strong>✋ READY!</strong> (or quick-tap the field<span class="kb-hint"> / press <kbd>Space</kbd></span>) when set — the pitcher waits for you!</li>
-                <li><strong>Slingshot Pull (Default):</strong> Drag back anywhere to aim &amp; set power (Grounder → Line Drive → Big Boot), release as the ball hits Home Plate! Slide back to center<span class="kb-hint"> or right-click</span> to hold up.</li>
-                <li><strong>Other Modes:</strong> Switch anytime with <strong>👟 Kick</strong> in the menu (1-Tap Timing, Foot Reticle, 2-Tap Run-Up).</li>
+                <li><strong>Pull Back &amp; Release:</strong> Drag back anywhere<span class="kb-hint"> (or hold <kbd>Space</kbd> + <kbd>←</kbd>/<kbd>→</kbd>)</span> to aim &amp; set power (Grounder → Line Drive → Big Boot), then release as the ball hits Home Plate!</li>
+                <li><strong>Hold Up:</strong> Slide back to center<span class="kb-hint"> (or right-click / <kbd>Shift</kbd>)</span> to lay off Bouncies &amp; wide pitches.</li>
               </ul>
             </div>
             <div class="shortcut-box">
@@ -198,8 +182,8 @@
             <div class="shortcut-box">
               <h3>⚾ Slingshot Pitching + Spin Aftertouch</h3>
               <ul>
-                <li><strong>Drag Back &amp; Release:</strong> Pull back anywhere to aim across Home Plate &amp; control speed (Short = Changeup, Medium = Smooth, Deep = Heater, Red = Over-pull Bouncy!).</li>
-                <li><strong>Tap Pitch Card</strong><span class="kb-hint"> (<kbd>1</kbd>–<kbd>4</kbd>)</span> — Fast, Slow, Curve, Bouncy Bait<span class="kb-hint"> • <kbd>Space</kbd> Classic 4-Zone Bar</span>.</li>
+                <li><strong>Pull Back &amp; Release:</strong> Drag back anywhere<span class="kb-hint"> (or hold <kbd>Space</kbd> + <kbd>←</kbd>/<kbd>→</kbd>)</span> to aim across Home Plate &amp; control speed (Short = Changeup, Medium = Smooth, Deep = Heater, Red = Over-pull Bouncy!).</li>
+                <li><strong>Tap Pitch Card</strong><span class="kb-hint"> (<kbd>1</kbd>–<kbd>4</kbd>)</span> — Fast, Slow, Curve, or Bouncy Bait. Slide back<span class="kb-hint"> / right-click / <kbd>Shift</kbd></span> to cancel.</li>
                 <li><strong>While Rolling:</strong> Swipe left/right<span class="kb-hint"> or <kbd>←</kbd>/<kbd>→</kbd></span> to curve spin — over-spinning makes it hop into a Bouncy!</li>
               </ul>
             </div>
@@ -246,39 +230,13 @@
         </button>
       </div>
 
-      <!-- Mobile Context-Aware Action Pills (Shown on touch when virtual gamepad is hidden) -->
+      <!-- Mobile Context-Aware Action Pills (Direct-Touch Slingshot Play) -->
       <div id="mobile-context-bar" hidden>
         <button id="mob-btn-shift" type="button" class="mob-ctx-btn mob-shift-btn" hidden>🛡️ SHIFT: STD</button>
         <div class="mob-center-pills">
           <button id="mob-btn-back" type="button" class="mob-ctx-btn mob-back-btn" hidden>⏪ BACK!</button>
           <button id="mob-btn-send" type="button" class="mob-ctx-btn mob-send-btn" hidden>🏃 SEND 'EM!</button>
           <button id="mob-btn-peg" type="button" class="mob-ctx-btn mob-peg-btn" hidden>🎯 PEG 'EM!</button>
-        </div>
-      </div>
-
-      <!-- Touchscreen Virtual Controls Overlay -->
-      <div id="touch-hud" hidden>
-        <div id="touch-stick-zone">
-          <div id="touch-stick-ring">
-            <div id="touch-stick-knob"></div>
-          </div>
-        </div>
-
-        <div id="touch-runner-pills" hidden>
-          <button id="touch-btn-back" class="runner-pill back-pill">⏪ BACK!</button>
-          <button id="touch-btn-run" class="runner-pill run-pill">🏃 SEND 'EM!</button>
-        </div>
-
-        <div id="touch-actions">
-          <button id="touch-btn-pitch" class="touch-aux-btn" hidden>🔄 PITCH</button>
-          <button id="touch-btn-b" class="touch-btn btn-b">
-            <span class="btn-letter">B</span>
-            <span id="touch-label-b" class="btn-sub">SHIFT</span>
-          </button>
-          <button id="touch-btn-a" class="touch-btn btn-a">
-            <span class="btn-letter">A</span>
-            <span id="touch-label-a" class="btn-sub">KICK</span>
-          </button>
         </div>
       </div>
     </div>

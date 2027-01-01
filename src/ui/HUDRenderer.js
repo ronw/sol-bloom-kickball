@@ -1,5 +1,5 @@
 /**
- * Sol Bloom Kickball — Team Captain HUD, 4-Zone Pitching, All 3 Batting Modes & Schoolyard Target Glints
+ * Sol Bloom Kickball — Team Captain HUD, Slingshot Pitching & Kicking Overlays, and Schoolyard Target Glints
  */
 
 import {
@@ -30,14 +30,14 @@ export const PITCH_BAR_LAYOUT = {
 };
 
 /**
- * Draw world-space tactical overlays: Minimum-Kick Bunt Line, All 3 Batting Mode Visuals,
- * Schoolyard Aim Target Glints, 4-Zone Pitching Meter & Live Aftertouch Wobble Bar!
+ * Draw world-space tactical overlays: Minimum-Kick Bunt Line, Slingshot Batting Visuals,
+ * Schoolyard Aim Target Glints, Slingshot Pitching Guide & Live Aftertouch Wobble Bar!
  */
 export function renderWorldTacticalOverlays(ctx, engine) {
   const { state, ball, battingController } = engine;
 
   // 1. Subtle chalk Minimum-Kick Bunt Line ("No cheap bunts" — R = 112px from Home Plate)
-  if (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING' || state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER') {
+  if (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING' || state === 'PLAYER_PITCH_AIM') {
     ctx.save();
     const a3 = Math.atan2(BASES.third.y - BASES.home.y, BASES.third.x - BASES.home.x);
     const a1 = Math.atan2(BASES.first.y - BASES.home.y, BASES.first.x - BASES.home.x);
@@ -50,7 +50,7 @@ export function renderWorldTacticalOverlays(ctx, engine) {
     ctx.restore();
   }
 
-  // 2. Player At-Bat Visuals (All 4 Swappable Modes + Timing Ring + Schoolyard Target Glints!)
+  // 2. Player At-Bat Visuals (Slingshot Pull + Timing Ring + Schoolyard Target Glints!)
   if (engine.isUserTeamBatting() && (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING')) {
     const hud = battingController.getHUDState();
 
@@ -107,176 +107,80 @@ export function renderWorldTacticalOverlays(ctx, engine) {
       }
     }
 
-    if (hud.modeId === 'slingshot') {
-      // Mode 0 (Default): Slingshot Pull-Back Band + Color-Coded Aim & Power Arrow!
-      const pull = hud.isPulling ? Math.max(0.12, hud.pullRatio) : 0;
-      const styleColor = hud.kickStyleId === 'bigBoot'
-        ? '#fb923c'
-        : hud.kickStyleId === 'grounder'
-          ? '#4ade80'
-          : '#fde047';
+    // Slingshot Pull-Back Band + Color-Coded Aim & Power Arrow
+    const pull = hud.isPulling ? Math.max(0.12, hud.pullRatio) : 0;
+    const styleColor = hud.kickStyleId === 'bigBoot'
+      ? '#fb923c'
+      : hud.kickStyleId === 'grounder'
+        ? '#4ade80'
+        : '#fde047';
 
-      const rayLen = hud.isPulling ? (88 + pull * 135) : 118;
-      const rx = Math.cos(hud.aimAngleRad) * rayLen;
-      const ry = Math.sin(hud.aimAngleRad) * rayLen;
+    const rayLen = hud.isPulling ? (88 + pull * 135) : 118;
+    const rx = Math.cos(hud.aimAngleRad) * rayLen;
+    const ry = Math.sin(hud.aimAngleRad) * rayLen;
 
-      // Elastic pull-back band behind Home Plate!
-      if (hud.isPulling && pull > 0.05) {
-        const backLen = 28 + pull * 72;
-        const bx = -Math.cos(hud.aimAngleRad) * backLen;
-        const by = -Math.sin(hud.aimAngleRad) * backLen;
-
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(bx, by);
-        ctx.strokeStyle = styleColor;
-        ctx.lineWidth = 4 + pull * 3.5;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-
-        // Pull handle knob
-        ctx.beginPath();
-        ctx.arc(bx, by, 10 + pull * 3, 0, Math.PI * 2);
-        ctx.fillStyle = styleColor;
-        ctx.fill();
-        ctx.lineWidth = 2.6;
-        ctx.strokeStyle = '#0f172a';
-        ctx.stroke();
-      }
-
-      // Forward aim trajectory arrow
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(rx, ry);
-      ctx.strokeStyle = hud.isPulling ? styleColor : 'rgba(56, 189, 248, 0.72)';
-      ctx.lineWidth = hud.isPulling ? 4.4 : 2.6;
-      ctx.setLineDash(hud.isPulling ? [10, 5] : [6, 6]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.save();
-      ctx.translate(rx, ry);
-      ctx.rotate(hud.aimAngleRad);
-      ctx.beginPath();
-      ctx.moveTo(12, 0);
-      ctx.lineTo(-8, -8);
-      ctx.lineTo(-8, 8);
-      ctx.closePath();
-      ctx.fillStyle = hud.isPulling ? styleColor : '#38bdf8';
-      ctx.fill();
-      ctx.restore();
-
-      // Label above arrow
-      ctx.font = '900 14.5px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = hud.isPulling ? styleColor : '#bae6fd';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.8;
-      ctx.textAlign = 'center';
-      ctx.strokeText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
-      ctx.fillText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
-
-      if (hud.checkedCancel) {
-        ctx.font = '900 15px system-ui, sans-serif';
-        ctx.fillStyle = '#38bdf8';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3.6;
-        ctx.strokeText('HELD UP!', 0, 38);
-        ctx.fillText('HELD UP!', 0, 38);
-      }
-    } else if (hud.modeId === 'sweetSpot') {
-      // Mode 2: Moving Sneaker Sweet-Spot Reticle over Home Plate!
-      const rx = hud.reticleX - BASES.home.x;
-      const ry = hud.reticleY - BASES.home.y;
-
-      // Plate sweet-spot bounds ring
-      ctx.beginPath();
-      ctx.arc(0, 0, 44, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([4, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Movable Sneaker Sweet-Spot Circle
-      ctx.beginPath();
-      ctx.arc(rx, ry, 18, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.24)';
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#fde047';
-      ctx.stroke();
-
-      // Center bullseye dot
-      ctx.beginPath();
-      ctx.arc(rx, ry, 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#fde047';
-      ctx.fill();
-
-      ctx.font = '900 13.5px system-ui, sans-serif';
-      ctx.fillStyle = '#fef08a';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.2;
-      ctx.textAlign = 'center';
-      ctx.strokeText(hud.kickStyleLabel, rx, ry - 24);
-      ctx.fillText(hud.kickStyleLabel, rx, ry - 24);
-    } else {
-      // Mode 1 (1-Tap Pure Timing) & Mode 3 (2-Tap Run-Up): Directional Aim Ray + Kick Style Badge
-      const rayLen = 142 + hud.loftBias * 30;
-      const rx = Math.cos(hud.aimAngleRad) * rayLen;
-      const ry = Math.sin(hud.aimAngleRad) * rayLen;
+    // Elastic pull-back band behind Home Plate!
+    if (hud.isPulling && pull > 0.05) {
+      const backLen = 28 + pull * 72;
+      const bx = -Math.cos(hud.aimAngleRad) * backLen;
+      const by = -Math.sin(hud.aimAngleRad) * backLen;
 
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(rx, ry);
-      ctx.strokeStyle = hud.runUpActive ? '#fde047' : 'rgba(56, 189, 248, 0.92)';
-      ctx.lineWidth = hud.runUpActive ? 4.4 : 3.2;
-      ctx.setLineDash([8, 5]);
+      ctx.lineTo(bx, by);
+      ctx.strokeStyle = styleColor;
+      ctx.lineWidth = 4 + pull * 3.5;
+      ctx.lineCap = 'round';
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      ctx.save();
-      ctx.translate(rx, ry);
-      ctx.rotate(hud.aimAngleRad);
+      // Pull handle knob
       ctx.beginPath();
-      ctx.moveTo(11, 0);
-      ctx.lineTo(-7, -7);
-      ctx.lineTo(-7, 7);
-      ctx.closePath();
-      ctx.fillStyle = hud.runUpActive ? '#fde047' : '#38bdf8';
+      ctx.arc(bx, by, 10 + pull * 3, 0, Math.PI * 2);
+      ctx.fillStyle = styleColor;
       ctx.fill();
-      ctx.restore();
-
-      ctx.font = '900 15px system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = '#fef08a';
+      ctx.lineWidth = 2.6;
       ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.8;
-      ctx.textAlign = 'center';
-      ctx.strokeText(hud.kickStyleLabel, rx * 0.68, ry * 0.68 - 12);
-      ctx.fillText(hud.kickStyleLabel, rx * 0.68, ry * 0.68 - 12);
+      ctx.stroke();
+    }
 
-      // Mode 3 Run-Up Momentum Meter
-      if (hud.modeId === 'runUp' && hud.runUpActive) {
-        const barW = 92;
-        const barH = 12;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.beginPath();
-        ctx.roundRect(-barW / 2 - 2, 26, barW + 4, barH + 4, 6);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(74, 222, 128, 0.35)';
-        ctx.fillRect(-barW / 2 + barW * 0.56, 28, barW * 0.30, barH);
-        const fill = Math.min(1, hud.runUpProgress / 1.25);
-        ctx.fillStyle = hud.runUpProgress > 1.06 ? '#ef4444' : '#fde047';
-        ctx.beginPath();
-        ctx.roundRect(-barW / 2, 28, barW * fill, barH, 4);
-        ctx.fill();
-      } else if (hud.checkedCancel) {
-        ctx.font = '900 15px system-ui, sans-serif';
-        ctx.fillStyle = '#38bdf8';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 3.6;
-        ctx.strokeText('HELD UP!', 0, 38);
-        ctx.fillText('HELD UP!', 0, 38);
-      }
+    // Forward aim trajectory arrow
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(rx, ry);
+    ctx.strokeStyle = hud.isPulling ? styleColor : 'rgba(56, 189, 248, 0.72)';
+    ctx.lineWidth = hud.isPulling ? 4.4 : 2.6;
+    ctx.setLineDash(hud.isPulling ? [10, 5] : [6, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(hud.aimAngleRad);
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-8, -8);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fillStyle = hud.isPulling ? styleColor : '#38bdf8';
+    ctx.fill();
+    ctx.restore();
+
+    // Label above arrow
+    ctx.font = '900 14.5px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = hud.isPulling ? styleColor : '#bae6fd';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3.8;
+    ctx.textAlign = 'center';
+    ctx.strokeText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
+    ctx.fillText(hud.kickStyleLabel, rx * 0.65, ry * 0.65 - 14);
+
+    if (hud.checkedCancel) {
+      ctx.font = '900 15px system-ui, sans-serif';
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.6;
+      ctx.strokeText('HELD UP!', 0, 38);
+      ctx.fillText('HELD UP!', 0, 38);
     }
 
     // Visual warning tag when an incoming pitch is visibly bouncing!
@@ -295,8 +199,8 @@ export function renderWorldTacticalOverlays(ctx, engine) {
     ctx.restore();
   }
 
-  // 3. Player Pitching Target, 4-Zone Precision Bar (Gold/Green/Yellow/Red) & Live Aftertouch Wobble!
-  if (!engine.isUserTeamBatting() && (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER' || state === 'PITCHING')) {
+  // 3. Player Slingshot Pitching Target & Live Aftertouch Wobble!
+  if (!engine.isUserTeamBatting() && (state === 'PLAYER_PITCH_AIM' || state === 'PITCHING')) {
     const pState = engine.pitchUI;
     const dx = BASES.home.x - MOUND.x;
     const dy = BASES.home.y - MOUND.y;
@@ -390,53 +294,6 @@ export function renderWorldTacticalOverlays(ctx, engine) {
       }
     }
 
-    // 4-Zone Precision Meter (Red | Yellow | Green | Gold Bullseye!) — cleanly above Pitcher badge!
-    if (state === 'PLAYER_PITCH_METER') {
-      const mw = 136;
-      const mh = 17;
-      const mx = MOUND.x - mw * 0.5;
-      const my = MOUND.y - 128;
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-      ctx.beginPath();
-      ctx.roundRect(mx - 3, my - 3, mw + 6, mh + 6, 8);
-      ctx.fill();
-
-      // Red outer zone (Accidental Bouncy)
-      ctx.fillStyle = '#dc2626';
-      ctx.beginPath();
-      ctx.roundRect(mx, my, mw, mh, 5);
-      ctx.fill();
-
-      // Yellow edge zone (Meatball)
-      const yHalf = pState.yellowHalfWidth * mw;
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(mx + mw * 0.5 - yHalf, my, yHalf * 2, mh);
-
-      // Green smooth zone
-      const gHalf = pState.greenHalfWidth * mw;
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(mx + mw * 0.5 - gHalf, my, gHalf * 2, mh);
-
-      // Gold Bullseye center!
-      const goldHalf = pState.goldHalfWidth * mw;
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(mx + mw * 0.5 - goldHalf, my, goldHalf * 2, mh);
-
-      // Moving needle
-      const cx = mx + pState.meterPos * mw;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - 2.6, my - 4, 5.2, mh + 8);
-
-      ctx.font = '900 13.5px system-ui, sans-serif';
-      ctx.fillStyle = '#fef08a';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 3.6;
-      ctx.textAlign = 'center';
-      ctx.strokeText('GOLD = PERFECT • GREEN = SMOOTH • RED = BOUNCY!', MOUND.x, my - 11);
-      ctx.fillText('GOLD = PERFECT • GREEN = SMOOTH • RED = BOUNCY!', MOUND.x, my - 11);
-    }
-
     // Live Spin Aftertouch Wobble Gauge while ball is rolling!
     if (state === 'PITCHING' && ball.mode === 'pitch' && !ball.crossedPlate) {
       const mw = 104;
@@ -500,7 +357,7 @@ function getActiveRoleAnchorTarget(engine) {
       label: 'KICKER'
     };
   }
-  if (!isBatting && (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER' || state === 'PITCHING')) {
+  if (!isBatting && (state === 'PLAYER_PITCH_AIM' || state === 'PITCHING')) {
     const pitcher = engine.fielders?.find((f) => f.role === 'P') || engine.fielders?.[0];
     if (!pitcher) return null;
     return {
@@ -862,7 +719,7 @@ export function renderScreenHUD(ctx, engine) {
   ctx.restore(); // End top-left HUD scale transform
 
   // --- 3. PLAYER PITCH SELECTOR CARDS (Larger & Thumb-Friendly on Mobile!) ---
-  if (!engine.isUserTeamBatting() && (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER')) {
+  if (!engine.isUserTeamBatting() && state === 'PLAYER_PITCH_AIM') {
     const layout = engine.getPitchBarLayout();
     const { cardW, cardH, gap, totalW, bottomMargin, compact } = layout;
     const barX = (LOGICAL_WIDTH - totalW) * 0.5;
@@ -892,8 +749,8 @@ export function renderScreenHUD(ctx, engine) {
   }
 
   // --- 4. PULSING 1-BUTTON CAPTAIN GAMBLE PROMPT ("SEND 'EM!" / "PEG 'EM!") ---
-  // On touch without virtual gamepad, the crisp DOM mobile-context-bar renders the tap buttons instead!
-  const usingDomMobileCtx = isTouch && !engine.input.showTouchControls;
+  // On touch, the crisp DOM mobile-context-bar renders the tap buttons instead!
+  const usingDomMobileCtx = isTouch;
   if (state === 'BALL_IN_PLAY' && !engine.isPausedWaterBreak && !usingDomMobileCtx) {
     let gamble = null;
     if (engine.canCallSendEm()) {
@@ -932,7 +789,7 @@ export function renderScreenHUD(ctx, engine) {
   }
 
   // --- 5. BOTTOM-LEFT LIVE TEAM CAPTAIN CONTROLS CARD (Desktop / Gamepad only) ---
-  if (!engine.input.showTouchControls && !isTouch && state !== 'TITLE' && state !== 'ODDS_EVENS' && state !== 'GAME_OVER') {
+  if (!isTouch && state !== 'TITLE' && state !== 'ODDS_EVENS' && state !== 'GAME_OVER') {
     renderLiveControlsCard(ctx, engine);
   }
 
@@ -952,7 +809,6 @@ function renderLiveControlsCard(ctx, engine) {
       ['M', 'Mute / Unmute Sound']
     ];
   } else if (engine.isUserTeamBatting()) {
-    const mode = engine.battingController.modeId;
     if (state === 'BATTER_READY') {
       heading = '✋ STEP UP TO HOME PLATE';
       rows = [
@@ -961,35 +817,12 @@ function renderLiveControlsCard(ctx, engine) {
         ['Release', 'Kick when the ball enters the gold Home Plate ring!']
       ];
     } else if (state === 'PRE_PITCH' || state === 'PITCHING') {
-      if (mode === 'slingshot') {
-        heading = '🔴 AT BAT (SLINGSHOT PULL MODE)';
-        rows = [
-          ['Drag Back', 'Aim + Strength (Grounder → Line → Big Boot)'],
-          ['Release', 'Kick when ball hits the gold Home Plate ring!'],
-          ['Slide Back / Right-Click', 'Hold up on Bouncies & Wide Pitches!']
-        ];
-      } else if (mode === 'sweetSpot') {
-        heading = '🔴 AT BAT (FOOT RETICLE MODE)';
-        rows = [
-          ['WASD / Arrows', 'Move Sneaker Sweet-Spot Circle'],
-          ['SPACE / Click', '1-Tap Boot! (Under = Fly, Top = Grounder)'],
-          ['Don\'t Tap', 'Lay off Bouncies & Wide Balls!']
-        ];
-      } else if (mode === 'runUp') {
-        heading = '🔴 AT BAT (2-TAP RUN-UP MODE)';
-        rows = [
-          ['A / D or ← / →', 'Aim Left / Right Field'],
-          ['Tap 1 SPACE', 'Start 2-Step Sprint to Home Plate'],
-          ['Tap 2 SPACE', 'Boot It! ([SHIFT] Stutter-Step Hold Up)']
-        ];
-      } else {
-        heading = '🔴 AT BAT (1-TAP TIMING MODE)';
-        rows = [
-          ['A / D or ← / →', 'Aim Left / Right Field'],
-          ['W / S or ↑ / ↓', 'Kick Style (Grounder / Line / Big Boot)'],
-          ['1-Tap SPACE / Click', 'Kick on Time! (Don\'t tap on Bouncies!)']
-        ];
-      }
+      heading = '🔴 AT BAT (SLINGSHOT PULL)';
+      rows = [
+        ['Drag Back / Hold SPACE', 'Aim + Strength (Grounder → Line → Big Boot)'],
+        ['Release', 'Kick when ball hits the gold Home Plate ring!'],
+        ['Slide Back / Right-Click', 'Hold up on Bouncies & Wide Pitches!']
+      ];
     } else if (state === 'BALL_IN_PLAY') {
       heading = '🏃 AUTO-BASERUNNING + CAPTAIN CALL';
       rows = [
@@ -999,12 +832,12 @@ function renderLiveControlsCard(ctx, engine) {
       ];
     }
   } else {
-    if (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER') {
+    if (state === 'PLAYER_PITCH_AIM') {
       heading = '⚾ SLINGSHOT PITCHING + SHIFT';
       rows = [
-        ['Drag Back & Release', 'Aim + Speed (Short=Slow, Deep=Fast, Red=Bouncy!)'],
+        ['Drag Back / Hold SPACE', 'Aim + Speed (Short=Slow, Deep=Fast, Red=Bouncy!)'],
         ['1–4 (or Click Card)', 'Style: Fast / Slow / Curve / Bouncy Bait'],
-        ['[Q / E] Shift', 'Shift Defense • [SPACE] Classic Meter']
+        ['[Q / E] Shift', 'Shift Defense • Slide Back / Right-Click cancels']
       ];
     } else if (state === 'PITCHING') {
       heading = '⚾ LIVE SPIN AFTERTOUCH!';
