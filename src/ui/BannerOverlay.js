@@ -35,6 +35,7 @@ export class BannerOverlay {
     const item = {
       title,
       subtitle,
+      themeKey,
       theme: BANNER_THEMES[themeKey] || BANNER_THEMES.info,
       duration,
       elapsed: 0
@@ -139,9 +140,12 @@ export class BannerOverlay {
       alpha = Math.max(0, (duration - elapsed) / 0.25);
     }
 
+    const isWaterBreakBanner = persistentWaterBreak || b.themeKey === 'waterBreak';
+
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.translate(LOGICAL_WIDTH * 0.5, persistentWaterBreak ? 165 : 178);
+    // Place Water Break banners in the outfield just above the diamond so the north benches, parents, strollers, and Sammy stay completely unobstructed!
+    ctx.translate(LOGICAL_WIDTH * 0.5, isWaterBreakBanner ? 350 : 178);
     ctx.scale(popScale, popScale);
 
     ctx.font = '900 46px "Trebuchet MS", Impact, system-ui, sans-serif';

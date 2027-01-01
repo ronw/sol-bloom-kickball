@@ -50,45 +50,67 @@ export class BackgroundLife {
   }
 
   _initParentsAndToddlers() {
-    // Outfield parent clusters behind top fence & near upper-left benches
+    // North-side parent clusters inside the fence by the outfield benches (y≈148..151, north of the blue track),
+    // plus parents hanging out by the upper-left playground benches (bench_ul1 / bench_ul2).
     this.parents = [
-      // Pair behind Center-Left fence totally engrossed in conversation (ignoring the game!)
-      { x: 935, y: 108, facing: 1, ignoringGame: true, chatPhase: 0.2, appearance: PARENT_PALETTES[0] },
-      { x: 966, y: 109, facing: -1, ignoringGame: true, chatPhase: 1.9, appearance: PARENT_PALETTES[1] },
-      // Trio behind Right-Center fence (two chatting, one casually watching)
-      { x: 1295, y: 106, facing: 1, ignoringGame: true, chatPhase: 0.8, appearance: PARENT_PALETTES[2] },
-      { x: 1326, y: 107, facing: -1, ignoringGame: true, chatPhase: 2.5, appearance: PARENT_PALETTES[3] },
-      { x: 1485, y: 108, facing: -1, ignoringGame: false, chatPhase: 0, appearance: PARENT_PALETTES[4] },
-      // Parent near upper-left toddler play benches
-      { x: 515, y: 146, facing: 1, ignoringGame: true, chatPhase: 1.2, appearance: PARENT_PALETTES[5] }
+      // Pair chatting just west of bench_t1 (ignoring the game!)
+      { x: 920, y: 150, facing: 1, ignoringGame: true, chatPhase: 0.2, northOutfield: true, appearance: PARENT_PALETTES[0] },
+      { x: 954, y: 151, facing: -1, ignoringGame: true, chatPhase: 1.9, northOutfield: true, appearance: PARENT_PALETTES[1] },
+      // Parent between bench_t1 & bench_t2 casually watching the game
+      { x: 1072, y: 148, facing: 1, ignoringGame: false, chatPhase: 1.2, northOutfield: true, appearance: PARENT_PALETTES[5] },
+      // Pair chatting between bench_t2 & bench_t3 (ignoring the game!)
+      { x: 1235, y: 150, facing: 1, ignoringGame: true, chatPhase: 0.8, northOutfield: true, appearance: PARENT_PALETTES[2] },
+      { x: 1269, y: 151, facing: -1, ignoringGame: true, chatPhase: 2.5, northOutfield: true, appearance: PARENT_PALETTES[3] },
+      // Parent near bench_t3 watching the field
+      { x: 1388, y: 149, facing: -1, ignoringGame: false, chatPhase: 0, northOutfield: true, appearance: PARENT_PALETTES[4] },
+      // Parents by the upper-left benches (bench_ul1 / bench_ul2, inside the fence near the basketball court)
+      { x: 504, y: 174, facing: 1, ignoringGame: true, chatPhase: 0.6, northOutfield: false, appearance: PARENT_PALETTES[1] },
+      { x: 624, y: 166, facing: -1, ignoringGame: false, chatPhase: 2.2, northOutfield: false, appearance: PARENT_PALETTES[3] }
+    ];
+
+    // Parked strollers beside the parent hangout benches
+    this.strollers = [
+      { x: 984, y: 152, facing: 1, canopyColor: '#1e3a8a', accentColor: '#93c5fd' },
+      { x: 540, y: 174, facing: -1, canopyColor: '#0f766e', accentColor: '#99f6e4' }
     ];
 
     const activeToddlers = loadActiveRoster().toddlers || TODDLER_SIBLINGS;
     const toddlerSpots = [
-      { homeX: 545, homeY: 148, facing: 1, wanderPhase: 0 },
-      { homeX: 888, homeY: 112, facing: -1, wanderPhase: 2.1 },
-      { homeX: 1262, homeY: 110, facing: 1, wanderPhase: 4.0 },
-      { homeX: 1010, homeY: 116, facing: -1, wanderPhase: 5.3 }
+      { homeX: 882, homeY: 156, facing: 1, wanderPhase: 0 },
+      { homeX: 1178, homeY: 156, facing: -1, wanderPhase: 2.1 },
+      { homeX: 1332, homeY: 156, facing: 1, wanderPhase: 4.0 },
+      { homeX: 1015, homeY: 158, facing: -1, wanderPhase: 5.3 }
     ];
 
     this.toddlers = activeToddlers.map((t, idx) => {
       const spot = toddlerSpots[idx % toddlerSpots.length];
       const isSammy = t.id === 'toddler_sammy' || t.name === 'Sammy';
+      const isMikey = t.id === 'toddler_mikey' || t.name === 'Mikey';
+      const rideMode = isMikey ? (Math.random() < 0.55 ? 'scooter' : 'bike') : null;
+      const startWp = isMikey ? 1 : 0;
+      const startX = isMikey ? BLUE_TRACK_WAYPOINTS[startWp].x : spot.homeX;
+      const startY = isMikey ? BLUE_TRACK_WAYPOINTS[startWp].y : spot.homeY;
       return {
         id: t.id || `toddler_${idx + 1}`,
         name: t.name || 'Toddler',
         relation: t.relation || 'brother',
         homeX: spot.homeX,
         homeY: spot.homeY,
-        x: spot.homeX,
-        y: spot.homeY,
-        facing: spot.facing,
+        x: startX,
+        y: startY,
+        facing: isMikey ? 1 : spot.facing,
         wanderPhase: spot.wanderPhase,
         isChickenBocker: isSammy,
         bockTargetIdx: 0,
         bockTimer: 1.8,
         bockText: null,
         isRunning: false,
+        isTrackCruiser: isMikey,
+        rideMode,
+        wpIndex: startWp,
+        speed: rideMode === 'bike' ? 112 : 94,
+        lapsCompleted: 0,
+        swapAfterLaps: 2 + Math.floor(Math.random() * 2),
         appearance: t.appearance || TODDLER_PALETTES[idx % TODDLER_PALETTES.length]
       };
     });
@@ -126,7 +148,26 @@ export class BackgroundLife {
   }
 
   _initTrackRiders() {
-    // Kids scooting, biking, or jogging laps around the blue running track!
+    // Kids scooting or biking laps around the blue running track!
+    // When Mikey is already cruising the track, keep one other kid on the far side so Mikey stands out.
+    const mikey = this.toddlers?.find((t) => t.isTrackCruiser);
+    if (mikey) {
+      const otherMode = mikey.rideMode === 'scooter' ? 'bike' : 'scooter';
+      this.trackRiders = [
+        {
+          mode: otherMode,
+          wpIndex: 7,
+          x: BLUE_TRACK_WAYPOINTS[7].x,
+          y: BLUE_TRACK_WAYPOINTS[7].y,
+          speed: otherMode === 'bike' ? 118 : 92,
+          facing: -1,
+          active: true,
+          appearance: { skin: '#8d5838', hairStyle: 'curls', hairColor: '#18181b', hat: 'capForward', hatColor: '#ef4444', topStyle: 'striped', topColor: '#3b82f6', topAccent: '#dbeafe', bottomStyle: 'shorts', bottomColor: '#334155', shoeColor: '#ef4444' }
+        }
+      ];
+      return;
+    }
+
     this.trackRiders = [
       {
         mode: 'scooter',
@@ -240,22 +281,41 @@ export class BackgroundLife {
     if (Math.random() > 0.085) return false;
 
     this.toddlerEventCount += 1;
-    const toddler = this.toddlers[Math.floor(Math.random() * this.toddlers.length)];
-    // Prefer an older sibling currently on the field to jog over, otherwise nearest outfield kid!
-    let chaser = fielders.find((f) => !f.isCoach && f.kid?.hasToddlerSibling && f.role !== 'C' && f.role !== 'P');
+    const mikey = this.toddlers.find((t) => t.isTrackCruiser);
+    const toddler = (mikey && Math.random() < 0.45)
+      ? mikey
+      : this.toddlers[Math.floor(Math.random() * this.toddlers.length)];
+
+    // Prefer the toddler's own older sibling on the field, then any older sibling, otherwise nearest outfield kid!
+    const SIBLING_MAP = {
+      toddler_mikey: ['matt_n', 'elle'],
+      toddler_lina: ['jonny_dave'],
+      toddler_davy: ['ali'],
+      toddler_sammy: ['john_o']
+    };
+    const siblingIds = SIBLING_MAP[toddler.id] || [];
+    let chaser = fielders.find((f) => !f.isCoach && siblingIds.includes(f.kid?.id) && f.role !== 'C' && f.role !== 'P');
+    if (!chaser) {
+      chaser = fielders.find((f) => !f.isCoach && f.kid?.hasToddlerSibling && f.role !== 'C' && f.role !== 'P');
+    }
     if (!chaser) {
       chaser = fielders.find((f) => !f.isCoach && (f.role.includes('LF') || f.role.includes('CF')))
         || fielders.find((f) => !f.isCoach && f.role !== 'C' && f.role !== 'P')
         || fielders[fielders.length - 1];
     }
 
+    const returnPos = toddler.isTrackCruiser
+      ? { x: BLUE_TRACK_WAYPOINTS[toddler.wpIndex].x, y: BLUE_TRACK_WAYPOINTS[toddler.wpIndex].y }
+      : { x: toddler.homeX, y: toddler.homeY };
+
     this.activeToddlerWander = {
       toddler,
       chaser,
       chaserSavedPos: chaser ? { x: chaser.x, y: chaser.y } : null,
+      returnPos,
       phase: 'wandering',
       coachCalledOut: false,
-      // Crosses the blue running track and toddles well onto the green outfield turf!
+      // Crosses the blue running track and toddles (or scoots/bikes!) well onto the green outfield turf!
       targetX: 960 + Math.random() * 170,
       targetY: 340 + Math.random() * 150,
       timer: 0
@@ -283,9 +343,10 @@ export class BackgroundLife {
         tw.timer += dt;
 
         if (tw.phase === 'wandering') {
-          // Toddler enthusiastically trots across the blue track and onto the outfield grass!
-          const arrived = moveToward(tod, tw.targetX, tw.targetY, 132 * dt);
-          const onOutfieldTurf = tod.x >= 845 && tod.y >= 175;
+          // Toddler enthusiastically trots (or scoots/bikes!) across the blue track and onto the outfield grass!
+          const wanderSpeed = tod.isTrackCruiser ? 152 : 132;
+          const arrived = moveToward(tod, tw.targetX, tw.targetY, wanderSpeed * dt);
+          const onOutfieldTurf = tod.x >= 885 && tod.x <= 1685 && tod.y >= 225 && tod.y <= 780;
           // Only blow the whistle & yell AFTER the toddler actually enters the outfield turf!
           if (onOutfieldTurf && !tw.coachCalledOut) {
             tw.coachCalledOut = true;
@@ -294,7 +355,7 @@ export class BackgroundLife {
           // Once the toddler is onto the outfield turf, sibling starts chasing them down!
           if (onOutfieldTurf && tw.chaser) {
             const caughtUp = moveToward(tw.chaser, tod.x + 16, tod.y + 4, 175 * dt);
-            if (caughtUp && tod.x > 895 && tod.y > 220) {
+            if (caughtUp) {
               tw.phase = 'returning';
             }
           }
@@ -315,7 +376,9 @@ export class BackgroundLife {
             tw.phase = 'returning';
           }
         } else if (tw.phase === 'returning') {
-          const todBack = moveToward(tod, tod.homeX, tod.homeY, 165 * dt);
+          const destX = tw.returnPos ? tw.returnPos.x : tod.homeX;
+          const destY = tw.returnPos ? tw.returnPos.y : tod.homeY;
+          const todBack = moveToward(tod, destX, destY, 165 * dt);
           let chaserBack = true;
           if (tw.chaser && tw.chaserSavedPos) {
             chaserBack = moveToward(tw.chaser, tw.chaserSavedPos.x, tw.chaserSavedPos.y, 225 * dt);
@@ -326,25 +389,50 @@ export class BackgroundLife {
           }
         }
       }
-    } else {
-      // Gentle idle toddling near parents (and Sammy's chicken-bocking antics!)
-      for (const tod of this.toddlers) {
-        if (tod.isChickenBocker && !paused && this.parents.length > 0) {
-          const targetParent = this.parents[tod.bockTargetIdx % this.parents.length];
-          const standX = targetParent.x + (targetParent.x > 1100 ? -24 : 24);
+    }
+
+    // Update toddlers not currently in an outfield wander (Mikey cruising the blue track on scooter/bike, Sammy chicken-bocking, others near parents)
+    for (const tod of this.toddlers) {
+      if (this.activeToddlerWander && this.activeToddlerWander.toddler === tod) continue;
+      if (tod.isTrackCruiser) {
+        if (!paused) {
+          const wp = BLUE_TRACK_WAYPOINTS[tod.wpIndex];
+          const dx = wp.x - tod.x;
+          if (Math.abs(dx) > 2) tod.facing = dx >= 0 ? 1 : -1;
+          if (moveToward(tod, wp.x, wp.y, tod.speed * dt)) {
+            tod.wpIndex = (tod.wpIndex + 1) % BLUE_TRACK_WAYPOINTS.length;
+            if (tod.wpIndex === 0) {
+              tod.lapsCompleted += 1;
+              if (tod.lapsCompleted >= tod.swapAfterLaps) {
+                tod.rideMode = tod.rideMode === 'scooter' ? 'bike' : 'scooter';
+                tod.speed = tod.rideMode === 'bike' ? 112 : 94;
+                tod.lapsCompleted = 0;
+                tod.swapAfterLaps = 2 + Math.floor(Math.random() * 2);
+              }
+            }
+          }
+        }
+      } else if (!this.activeToddlerWander) {
+        const bockTargets = this.parents.filter((p) => p.northOutfield);
+        const sammyParents = bockTargets.length > 0 ? bockTargets : this.parents;
+        if (tod.isChickenBocker && sammyParents.length > 0) {
+          const targetParent = sammyParents[tod.bockTargetIdx % sammyParents.length];
+          const standX = targetParent.x + (targetParent.x > 1150 ? -26 : 26);
           const standY = targetParent.y + 8;
-          const arrived = moveToward(tod, standX, standY, 82 * dt);
+          const arrived = moveToward(tod, standX, standY, 96 * dt);
           tod.isRunning = !arrived;
           if (arrived) {
             tod.facing = targetParent.x >= tod.x ? 1 : -1;
             if (!tod.bockText) {
               tod.bockText = Math.random() < 0.45 ? 'BOCK! BOCK!' : 'BOCK!';
-              tod.bockTimer = 1.9 + Math.random() * 1.1;
+              tod.bockTimer = 2.0 + Math.random() * 1.1;
             } else {
               tod.bockTimer -= dt;
               if (tod.bockTimer <= 0) {
                 tod.bockText = null;
-                tod.bockTargetIdx = (tod.bockTargetIdx + 1 + Math.floor(Math.random() * (this.parents.length - 1))) % this.parents.length;
+                if (sammyParents.length > 1) {
+                  tod.bockTargetIdx = (tod.bockTargetIdx + 1 + Math.floor(Math.random() * (sammyParents.length - 1))) % sammyParents.length;
+                }
               }
             }
           } else {
@@ -419,25 +507,51 @@ export class BackgroundLife {
       }
     }
 
-    // 4. Rare Live Ball Interference Check (Track riders & Basketball players)
+    // 4. Live Ball Interference Check (Mikey cruising the track, other track riders & Basketball players)
     if (ball && ball.mode === 'inPlay' && ball.z < 36 && this.interferenceCooldown <= 0) {
       const bystanders = [];
+      for (const tod of this.toddlers) {
+        if (tod.isTrackCruiser && (!this.activeToddlerWander || this.activeToddlerWander.toddler !== tod)) {
+          bystanders.push({
+            x: tod.x,
+            y: tod.y,
+            label: tod.rideMode === 'bike' ? 'bike' : 'scooter',
+            name: tod.name,
+            hitRadius: 26,
+            triggerChance: 0.72
+          });
+        }
+      }
       for (const r of this.trackRiders) {
-        if (r.active) bystanders.push({ x: r.x, y: r.y, label: r.mode === 'bike' ? 'bike' : 'scooter' });
+        if (r.active) {
+          bystanders.push({
+            x: r.x,
+            y: r.y,
+            label: r.mode === 'bike' ? 'bike' : 'scooter',
+            hitRadius: 19,
+            triggerChance: 0.30
+          });
+        }
       }
       if (!isNight) {
         for (const g of this.bballGames) {
           for (const p of g.players) {
-            bystanders.push({ x: p.x, y: p.y, label: 'basketball' });
+            bystanders.push({
+              x: p.x,
+              y: p.y,
+              label: 'basketball',
+              hitRadius: 19,
+              triggerChance: 0.30
+            });
           }
         }
       }
 
       for (const b of bystanders) {
-        if (Math.hypot(ball.x - b.x, ball.y - b.y) < 19) {
+        if (Math.hypot(ball.x - b.x, ball.y - b.y) < (b.hitRadius || 19)) {
           this.interferenceCooldown = 5.0;
-          // Rare trigger when paths actually collide!
-          if (Math.random() < 0.35) {
+          // Mikey on the track is much more likely to cause interference when a live ball crosses his path!
+          if (Math.random() < (b.triggerChance || 0.35)) {
             if (Math.random() < 0.65) {
               // Hilarious live ricochet!
               const angle = Math.random() * Math.PI * 2;
@@ -445,10 +559,10 @@ export class BackgroundLife {
               ball.vx = Math.cos(angle) * spd;
               ball.vy = Math.sin(angle) * spd;
               ball.vz = Math.max(ball.vz, 75);
-              events.push({ type: 'liveRicochet', source: b.label, x: ball.x, y: ball.y });
+              events.push({ type: 'liveRicochet', source: b.label, name: b.name || null, x: ball.x, y: ball.y });
             } else {
               // Coach blows whistle for dead-ball playground interference!
-              events.push({ type: 'deadBallInterference', source: b.label, x: ball.x, y: ball.y });
+              events.push({ type: 'deadBallInterference', source: b.label, name: b.name || null, x: ball.x, y: ball.y });
             }
           }
           break;
@@ -658,6 +772,14 @@ export class BackgroundLife {
       });
     }
 
+    // Parked strollers near the parent benches
+    for (const st of this.strollers) {
+      list.push({
+        y: st.y,
+        draw: (ctx) => drawStroller(ctx, { ...st, shadowStretch, shadowAngle })
+      });
+    }
+
     // Parent at bottom-left gate calling a kid home for dinner!
     if (this.gateParentCaller) {
       const gp = this.gateParentCaller;
@@ -680,9 +802,10 @@ export class BackgroundLife {
       });
     }
 
-    // Toddlers
+    // Toddlers (including Mikey scooting/biking around the blue track!)
     for (const tod of this.toddlers) {
       const moving = (this.activeToddlerWander && this.activeToddlerWander.toddler === tod) || tod.isRunning;
+      const anim = tod.isTrackCruiser ? (tod.rideMode || 'scooter') : (moving ? 'toddlerRun' : 'idle');
       list.push({
         y: tod.y,
         draw: (ctx) => {
@@ -692,13 +815,13 @@ export class BackgroundLife {
             kind: 'toddler',
             appearance: tod.appearance,
             facing: tod.facing,
-            anim: moving ? 'toddlerRun' : 'idle',
+            anim,
             animTime: this.time,
             shadowStretch,
             shadowAngle
           });
           if (tod.bockText && !(this.activeToddlerWander && this.activeToddlerWander.toddler === tod)) {
-            drawBockBubble(ctx, tod.x, tod.y - 44, tod.bockText);
+            drawBockBubble(ctx, tod.x, tod.y - 48, tod.bockText);
           }
         }
       });
@@ -1018,19 +1141,161 @@ function drawTinyChatBubble(ctx, x, y) {
 function drawBockBubble(ctx, x, y, text = 'BOCK!') {
   ctx.save();
   ctx.translate(x, y);
-  ctx.font = '900 10px system-ui, -apple-system, sans-serif';
-  const w = Math.max(40, ctx.measureText(text).width + 14);
+  ctx.font = '900 14px system-ui, -apple-system, sans-serif';
+  const w = Math.max(58, ctx.measureText(text).width + 20);
+  const h = 23;
+  const topY = -h + 4;
+
+  // Speech bubble body
   ctx.beginPath();
-  ctx.roundRect(-w / 2, -11, w, 17, 7);
+  ctx.roundRect(-w / 2, topY, w, h, 9);
   ctx.fillStyle = '#fef08a';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#1d2228';
+  ctx.stroke();
+
+  // Little speech-bubble pointer tail
+  ctx.beginPath();
+  ctx.moveTo(-5, topY + h - 1);
+  ctx.lineTo(0, topY + h + 6);
+  ctx.lineTo(5, topY + h - 1);
+  ctx.closePath();
+  ctx.fillStyle = '#fef08a';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-5, topY + h);
+  ctx.lineTo(0, topY + h + 6);
+  ctx.lineTo(5, topY + h);
+  ctx.strokeStyle = '#1d2228';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Bold comic text
+  ctx.fillStyle = '#b91c1c';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, topY + h / 2 + 0.5);
+  ctx.restore();
+}
+
+function drawStroller(ctx, { x, y, facing = 1, canopyColor = '#1e3a8a', accentColor = '#93c5fd', shadowStretch = 1 }) {
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Ground shadow
+  ctx.beginPath();
+  ctx.ellipse(2, 1, 17 * Math.min(1.3, 0.85 + shadowStretch * 0.2), 4.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+  ctx.fill();
+
+  ctx.scale(facing, 1);
+
+  // Under-seat storage basket
+  ctx.beginPath();
+  ctx.moveTo(-10, -7);
+  ctx.lineTo(10, -7);
+  ctx.lineTo(8, -2.5);
+  ctx.lineTo(-8, -2.5);
+  ctx.closePath();
+  ctx.fillStyle = '#334155';
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#1d2228';
+  ctx.stroke();
+
+  // Metallic tubular chassis & push handlebar
+  ctx.beginPath();
+  ctx.moveTo(-11, -5.5);
+  ctx.lineTo(11, -4.5);
+  ctx.moveTo(-11, -5.5);
+  ctx.lineTo(-14, -24);
+  ctx.lineTo(-18.5, -26.5);
+  ctx.moveTo(10, -4.5);
+  ctx.lineTo(6, -15);
+  ctx.lineTo(-12, -16);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.strokeStyle = '#1d2228';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // Dark handlebar foam grip
+  ctx.beginPath();
+  ctx.moveTo(-15.5, -24.8);
+  ctx.lineTo(-19, -26.8);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 3.6;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Tiny iced coffee cup clipped to handlebar
+  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = '#1d2228';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(-16.5, -23.5, 4.2, 5.5, 1);
+  ctx.fill();
+  ctx.stroke();
+
+  // Seat shell & footrest
+  ctx.beginPath();
+  ctx.moveTo(-12, -18);
+  ctx.lineTo(4, -17);
+  ctx.lineTo(11, -11);
+  ctx.lineTo(7, -8.5);
+  ctx.lineTo(-10, -10.5);
+  ctx.closePath();
+  ctx.fillStyle = '#475569';
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = '#1d2228';
   ctx.stroke();
-  ctx.fillStyle = '#b91c1c';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, -2.5);
+
+  // Curved sun canopy
+  ctx.beginPath();
+  ctx.moveTo(-12, -18);
+  ctx.quadraticCurveTo(-11, -32, 3, -29);
+  ctx.quadraticCurveTo(9, -27, 10, -20);
+  ctx.lineTo(-11, -17.5);
+  ctx.closePath();
+  ctx.fillStyle = canopyColor;
+  ctx.fill();
+  ctx.lineWidth = 1.7;
+  ctx.strokeStyle = '#1d2228';
+  ctx.stroke();
+
+  // Canopy trim accent stripe
+  ctx.beginPath();
+  ctx.moveTo(-3, -29.2);
+  ctx.quadraticCurveTo(5, -27.8, 9.2, -21);
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+
+  // Wheels (larger rear wheel, smaller front swivel wheel)
+  const wheels = [
+    { wx: -10.5, wy: -4.2, r: 5.0 },
+    { wx: 10.5, wy: -3.5, r: 4.0 }
+  ];
+  for (const w of wheels) {
+    ctx.beginPath();
+    ctx.arc(w.wx, w.wy, w.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = '#0f172a';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(w.wx, w.wy, w.r * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 

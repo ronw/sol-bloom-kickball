@@ -935,18 +935,37 @@ export class GameEngine {
       if (ev.type === 'toddlerEnteredField') {
         const tod = ev.toddler;
         const name = (tod?.name || 'THE TODDLER').toUpperCase();
-        const relation = (tod?.relation || (Math.random() < 0.5 ? 'brother' : 'sister')).toUpperCase();
-        const templates = this.coachConfig?.quotes?.toddlerOnField || ['TIME OUT — SOMEBODY GRAB THEIR LITTLE {relation}!'];
-        const raw = templates[Math.floor(Math.random() * templates.length)];
-        const line = raw.replace(/\{name\}/g, name).replace(/\{relation\}/g, relation);
+        let line;
+        if (tod?.isTrackCruiser) {
+          const vehicle = tod.rideMode === 'bike' ? 'BIKE' : 'SCOOTER';
+          const verb = tod.rideMode === 'bike' ? 'BIKED' : 'SCOOTED';
+          const cruiserTemplates = [
+            `WHOA! ${name} ${verb} RIGHT ONTO THE OUTFIELD!`,
+            `HOLD UP! ${name} VEERED OFF THE TRACK ON HIS ${vehicle}!`,
+            `TIME OUT — SOMEBODY GET ${name}'S ${vehicle} OFF THE TURF!`
+          ];
+          line = cruiserTemplates[Math.floor(Math.random() * cruiserTemplates.length)];
+        } else {
+          const relation = (tod?.relation || (Math.random() < 0.5 ? 'brother' : 'sister')).toUpperCase();
+          const templates = this.coachConfig?.quotes?.toddlerOnField || ['TIME OUT — SOMEBODY GRAB THEIR LITTLE {relation}!'];
+          const raw = templates[Math.floor(Math.random() * templates.length)];
+          line = raw.replace(/\{name\}/g, name).replace(/\{relation\}/g, relation);
+        }
         this._coachSay('toddlerOnField', 'double', null, { textOverride: line, skipVoiceClip: true });
       } else if (ev.type === 'toddlerCleared' && this.state === 'TODDLER_DELAY') {
         this._enterPitchReadyState();
       } else if (ev.type === 'liveRicochet') {
         this.sound.playPeg();
-        this.banners.showCoachBubble(`LIVE RICOCHET OFF THE ${ev.source.toUpperCase()}!`, 2.0);
+        const src = (ev.source || 'scooter').toUpperCase();
+        if (ev.name) {
+          const owner = ev.name.toUpperCase();
+          this.banners.showCoachBubble(`LIVE RICOCHET OFF ${owner}'S ${src}!`, 2.2);
+          this._spawnFloatingCallout(ev.x, ev.y - 36, `${owner}'S ${src}!!`, '#fde047');
+        } else {
+          this.banners.showCoachBubble(`LIVE RICOCHET OFF THE ${src}!`, 2.0);
+        }
       } else if (ev.type === 'deadBallInterference') {
-        this._handleDeadBallInterference();
+        this._handleDeadBallInterference(ev);
         return;
       }
     }
@@ -2718,10 +2737,28 @@ export class GameEngine {
     this.onUIChange();
   }
 
-  _handleDeadBallInterference() {
+  _handleDeadBallInterference(ev = null) {
     this.ball.mode = 'dead';
-    this._coachSay('interference', 'double');
-    this.banners.showBanner('PLAYGROUND INTERFERENCE!', 'Dead Ball — Everybody advances one base!', 'info', 2.4);
+    if (ev?.name) {
+      const owner = ev.name;
+      const src = ev.source || 'scooter';
+      this._coachSay('interference', 'double', null, {
+        textOverride: `HOLD UP — ${owner.toUpperCase()}'S ${src.toUpperCase()}! DEAD BALL — TAKE ONE BASE!`,
+        skipVoiceClip: true
+      });
+      this.banners.showBanner(
+        `${owner.toUpperCase()} INTERFERENCE!`,
+        `${owner}'s ${src} got in the way — Dead Ball, everybody takes one base!`,
+        'info',
+        2.6
+      );
+      if (typeof ev.x === 'number' && typeof ev.y === 'number') {
+        this._spawnFloatingCallout(ev.x, ev.y - 36, `${owner.toUpperCase()} ON THE TRACK!!`, '#fb923c');
+      }
+    } else {
+      this._coachSay('interference', 'double');
+      this.banners.showBanner('PLAYGROUND INTERFERENCE!', 'Dead Ball — Everybody advances one base!', 'info', 2.4);
+    }
 
     // Advance every live runner 1 base from their startBase!
     const nextOcc = { 1: null, 2: null, 3: null };
