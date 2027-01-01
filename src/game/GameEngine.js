@@ -49,8 +49,9 @@ export class GameEngine {
     this.backgroundLife = new BackgroundLife();
 
     this.animTime = 0;
-    this.state = 'TITLE'; // 'TITLE' | 'ODDS_EVENS' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'PLAYER_PITCH_METER' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
+    this.state = 'TITLE'; // 'TITLE' | 'RPS_SHOOT' | 'PRE_PITCH' | 'TODDLER_DELAY' | 'PITCHING' | 'PLAYER_PITCH_AIM' | 'PLAYER_PITCH_METER' | 'BALL_IN_PLAY' | 'PLAY_RESET' | 'GATE_EVENT' | 'AUTO_WATER_BREAK' | 'GAME_OVER'
     this.stateTimer = 0;
+    this.rps = null;
 
     // Camera (1.0 = full 1920×1080 playground; ~1.44 = pitch/kick duel zoom)
     this.camera = { zoom: 1.0, targetZoom: 1.0, cx: 960, cy: 540, targetCx: 960, targetCy: 540 };
@@ -276,36 +277,103 @@ export class GameEngine {
   }
 
   /**
-   * Transitions from Title Screen into the pre-game "Odds or Evens!" shoot for Last Licks!
+   * Transitions from Title Screen into Sol Bloom's pre-game Rock, Paper, Scissors (best of 1)!
+   * Winner chooses whether to bat or pitch first; ties shoot again.
    */
-  beginOddsOrEvens() {
+  beginRpsShoot() {
     this._setupNewRosterAndTeams();
-    this.state = 'ODDS_EVENS';
+    this.rps = {
+      phase: 'THROWING', // 'THROWING' | 'CHOOSE_SIDE' | 'CPU_CHOSE'
+      throwCount: 0,
+      lastRound: null,
+      winner: null,
+      cpuChoseSide: null
+    };
+    this.state = 'RPS_SHOOT';
     this.onUIChange();
   }
 
   /**
-   * Resolve playground "Once, twice, three — SHOOT!" Odds-or-Evens for Home Team ("Last Licks")!
+   * Play one throw of Rock, Paper, Scissors (best of 1). Ties replay until someone wins.
    */
-  resolveOddsOrEvens(userChoice /* 'odds' | 'evens' */) {
-    const userFingers = Math.random() < 0.5 ? 1 : 2;
-    const cpuFingers = Math.random() < 0.5 ? 1 : 2;
-    const sum = userFingers + cpuFingers;
-    const isEven = sum % 2 === 0;
-    const userWon = (userChoice === 'evens' && isEven) || (userChoice === 'odds' && !isEven);
+  playRpsRound(userMove /* 'rock' | 'paper' | 'scissors' */) {
+    if (this.state !== 'RPS_SHOOT' || !this.rps || this.rps.phase !== 'THROWING') return null;
+    const moves = ['rock', 'paper', 'scissors'];
+    if (!moves.includes(userMove)) return null;
 
-    if (userWon) {
+    const labels = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
+    const beats = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+    const verbs = {
+      rock: 'Rock crushes Scissors',
+      paper: 'Paper covers Rock',
+      scissors: 'Scissors cuts Paper'
+    };
+
+    const cpuMove = moves[Math.floor(Math.random() * moves.length)];
+    this.rps.throwCount += 1;
+
+    let winner = 'tie';
+    let headline = 'TIE — SHOOT AGAIN!';
+    let detail = `Both threw ${labels[userMove]}!`;
+
+    if (beats[userMove] === cpuMove) {
+      winner = 'user';
+      headline = `${verbs[userMove].toUpperCase()} — YOU WIN!`;
+      detail = 'Your call, Captain!';
+      this.rps.winner = 'user';
+      this.rps.phase = 'CHOOSE_SIDE';
+      this.sound.playFanfare();
+    } else if (beats[cpuMove] === userMove) {
+      winner = 'cpu';
+      headline = `${verbs[cpuMove].toUpperCase()} — CPU WINS!`;
+      detail = '';
+      this.rps.winner = 'cpu';
+      this.rps.phase = 'CPU_CHOSE';
+      this.rps.cpuChoseSide = Math.random() < 0.75 ? 'pitch' : 'bat';
+      this.sound.playWhistle('short');
+    } else {
+      this.sound.playBounce('asphalt', 0.65);
+    }
+
+    this.rps.lastRound = { userMove, cpuMove, winner, headline, detail };
+    this.onUIChange();
+    return this.rps;
+  }
+
+  /**
+   * User won Rock, Paper, Scissors and chooses to bat first or pitch first (Last Licks).
+   */
+  chooseFirstSide(choice /* 'bat' | 'pitch' */) {
+    if (this.state !== 'RPS_SHOOT' || !this.rps || this.rps.phase !== 'CHOOSE_SIDE') return;
+    if (choice === 'pitch') {
       this.homeTeamIndex = this.userTeamIndex;
       this.awayTeamIndex = this.cpuTeamIndex;
+      this._startMatchAfterRps('Won Rock, Paper, Scissors! You pitch first (Last Licks)!');
     } else {
       this.homeTeamIndex = this.cpuTeamIndex;
       this.awayTeamIndex = this.userTeamIndex;
+      this._startMatchAfterRps('Won Rock, Paper, Scissors! You chose to bat first!');
     }
+  }
 
-    const resultMsg = `${userFingers} + ${cpuFingers} = ${sum} (${isEven ? 'EVENS' : 'ODDS'})! ${
-      userWon ? 'You won LAST LICKS (kicking 2nd)!' : 'CPU won LAST LICKS — You kick first!'
-    }`;
+  /**
+   * CPU won Rock, Paper, Scissors; confirm and start the match with CPU's chosen side.
+   */
+  confirmCpuRpsChoice() {
+    if (this.state !== 'RPS_SHOOT' || !this.rps || this.rps.phase !== 'CPU_CHOSE') return;
+    const cpuName = this.teams[this.cpuTeamIndex]?.name || 'CPU';
+    if (this.rps.cpuChoseSide === 'pitch') {
+      this.homeTeamIndex = this.cpuTeamIndex;
+      this.awayTeamIndex = this.userTeamIndex;
+      this._startMatchAfterRps(`${cpuName} won RPS & pitches first — You bat first!`);
+    } else {
+      this.homeTeamIndex = this.userTeamIndex;
+      this.awayTeamIndex = this.cpuTeamIndex;
+      this._startMatchAfterRps(`${cpuName} won RPS & bats first — You pitch first!`);
+    }
+  }
 
+  _startMatchAfterRps(resultMsg) {
     this.inning = 1;
     this.half = 'top';
     this.outs = 0;
@@ -314,9 +382,7 @@ export class GameEngine {
     this._startHalfInning(true);
     this.banners.showBanner('PLAY BALL!!', `${resultMsg} • ${this.lighting.preset.label}`, 'info', 3.0);
     this._coachSay('playBall', 'short');
-
     this.onUIChange();
-    return { userFingers, cpuFingers, sum, userWon, resultMsg };
   }
 
   isUserTeamBatting() {
@@ -660,7 +726,7 @@ export class GameEngine {
     }
 
     // Global Pause -> "WATER BREAK!!" shortcut
-    if (inputFrame.justPressedPause && !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(this.state)) {
+    if (inputFrame.justPressedPause && !['TITLE', 'RPS_SHOOT', 'GAME_OVER'].includes(this.state)) {
       this.togglePauseWaterBreak();
     }
 
@@ -684,7 +750,7 @@ export class GameEngine {
 
     this.chalkScoreboard.update(dt, this);
 
-    if (this.state === 'TITLE' || this.state === 'ODDS_EVENS' || this.state === 'GAME_OVER') {
+    if (this.state === 'TITLE' || this.state === 'RPS_SHOOT' || this.state === 'GAME_OVER') {
       this.backgroundLife.update(dt, {
         isGettingDark: this.lighting.phase !== TIME_PHASES.DAYTIME,
         isNight: this.lighting.phase === TIME_PHASES.STREETLIGHTS,

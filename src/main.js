@@ -11,7 +11,7 @@ import { GameEngine } from './game/GameEngine.js';
 const canvas = document.getElementById('game-canvas');
 const topToolbar = document.getElementById('top-toolbar');
 const modalTitle = document.getElementById('modal-title');
-const modalOddsEvens = document.getElementById('modal-odds-evens');
+const modalRps = document.getElementById('modal-rps');
 const modalPitcherSwap = document.getElementById('modal-pitcher-swap');
 const modalControls = document.getElementById('modal-controls');
 const modalGameOver = document.getElementById('modal-gameover');
@@ -20,9 +20,25 @@ const btnStartGame = document.getElementById('btn-start-game');
 const btnTitleControls = document.getElementById('btn-title-controls');
 const btnControlsHelp = document.getElementById('btn-controls-help');
 const btnCloseControls = document.getElementById('btn-close-controls');
-const btnPickOdds = document.getElementById('btn-pick-odds');
-const btnPickEvens = document.getElementById('btn-pick-evens');
+const btnRpsRock = document.getElementById('btn-rps-rock');
+const btnRpsPaper = document.getElementById('btn-rps-paper');
+const btnRpsScissors = document.getElementById('btn-rps-scissors');
+const btnChooseBat = document.getElementById('btn-choose-bat');
+const btnChoosePitch = document.getElementById('btn-choose-pitch');
+const btnRpsPlayBall = document.getElementById('btn-rps-playball');
 const btnPlayAgain = document.getElementById('btn-play-again');
+
+const rpsHeadlineEl = document.getElementById('rps-headline');
+const rpsSubtitleEl = document.getElementById('rps-subtitle');
+const rpsArenaEl = document.getElementById('rps-arena');
+const rpsUserHandEl = document.getElementById('rps-user-hand');
+const rpsCpuHandEl = document.getElementById('rps-cpu-hand');
+const rpsUserLabelEl = document.getElementById('rps-user-label');
+const rpsCpuLabelEl = document.getElementById('rps-cpu-label');
+const rpsResultLineEl = document.getElementById('rps-result-line');
+const rpsThrowActionsEl = document.getElementById('rps-throw-actions');
+const rpsChooseActionsEl = document.getElementById('rps-choose-actions');
+const rpsCpuContinueEl = document.getElementById('rps-cpu-continue');
 
 const btnSwapPitcher = document.getElementById('btn-swap-pitcher');
 const btnClosePitcher = document.getElementById('btn-close-pitcher');
@@ -164,6 +180,93 @@ function syncSetupPills() {
   if (btnCycleKickMode) btnCycleKickMode.textContent = `👟 Kick: ${meta.label}`;
 }
 
+const RPS_EMOJI = { rock: '🪨', paper: '📄', scissors: '✂️' };
+const RPS_LABEL = { rock: 'Rock', paper: 'Paper', scissors: 'Scissors' };
+let lastRenderedRpsThrow = -1;
+
+function renderRpsModal() {
+  const rps = engine.rps;
+  if (!rps) return;
+
+  const userBox = rpsUserHandEl?.closest('.rps-hand-box');
+  const cpuBox = rpsCpuHandEl?.closest('.rps-hand-box');
+  const last = rps.lastRound;
+
+  if (last) {
+    if (rpsUserHandEl) rpsUserHandEl.textContent = RPS_EMOJI[last.userMove];
+    if (rpsCpuHandEl) rpsCpuHandEl.textContent = RPS_EMOJI[last.cpuMove];
+    if (rpsUserLabelEl) rpsUserLabelEl.textContent = `You: ${RPS_LABEL[last.userMove]}`;
+    if (rpsCpuLabelEl) rpsCpuLabelEl.textContent = `CPU: ${RPS_LABEL[last.cpuMove]}`;
+    userBox?.classList.toggle('winner', last.winner === 'user');
+    userBox?.classList.toggle('loser', last.winner === 'cpu');
+    userBox?.classList.toggle('tie', last.winner === 'tie');
+    cpuBox?.classList.toggle('winner', last.winner === 'cpu');
+    cpuBox?.classList.toggle('loser', last.winner === 'user');
+    cpuBox?.classList.toggle('tie', last.winner === 'tie');
+  } else {
+    if (rpsUserHandEl) rpsUserHandEl.textContent = '🤜';
+    if (rpsCpuHandEl) rpsCpuHandEl.textContent = '🤛';
+    if (rpsUserLabelEl) rpsUserLabelEl.textContent = 'You';
+    if (rpsCpuLabelEl) rpsCpuLabelEl.textContent = 'CPU';
+    userBox?.classList.remove('winner', 'loser', 'tie');
+    cpuBox?.classList.remove('winner', 'loser', 'tie');
+  }
+
+  if (rpsArenaEl && rps.throwCount !== lastRenderedRpsThrow) {
+    lastRenderedRpsThrow = rps.throwCount;
+    if (rps.throwCount > 0) {
+      rpsArenaEl.classList.remove('pop');
+      void rpsArenaEl.offsetWidth;
+      rpsArenaEl.classList.add('pop');
+    }
+  }
+
+  if (rpsThrowActionsEl) rpsThrowActionsEl.hidden = rps.phase !== 'THROWING';
+  if (rpsChooseActionsEl) rpsChooseActionsEl.hidden = rps.phase !== 'CHOOSE_SIDE';
+  if (rpsCpuContinueEl) rpsCpuContinueEl.hidden = rps.phase !== 'CPU_CHOSE';
+
+  if (rpsResultLineEl) {
+    rpsResultLineEl.classList.remove('is-win', 'is-loss', 'is-tie');
+  }
+
+  if (rps.phase === 'THROWING') {
+    if (rpsHeadlineEl) rpsHeadlineEl.textContent = 'Rock, Paper, Scissors!';
+    if (rpsSubtitleEl) {
+      rpsSubtitleEl.innerHTML = 'Win <strong>Rock, Paper, Scissors</strong> to choose whether to <strong>bat first</strong> or <strong>pitch first</strong>!';
+    }
+    if (rpsResultLineEl) {
+      if (!last) {
+        rpsResultLineEl.textContent = 'Throw Rock, Paper, or Scissors — ties shoot again!';
+      } else {
+        rpsResultLineEl.textContent = last.headline;
+        rpsResultLineEl.classList.add('is-tie');
+      }
+    }
+  } else if (rps.phase === 'CHOOSE_SIDE') {
+    if (rpsHeadlineEl) rpsHeadlineEl.textContent = 'You Won!';
+    if (rpsSubtitleEl) {
+      rpsSubtitleEl.innerHTML = 'Your call, Captain — want to <strong>bat first</strong> or <strong>pitch first (Last Licks)</strong>?';
+    }
+    if (rpsResultLineEl) {
+      rpsResultLineEl.textContent = last ? last.headline : 'You win!';
+      rpsResultLineEl.classList.add('is-win');
+    }
+  } else if (rps.phase === 'CPU_CHOSE') {
+    const cpuName = engine.teams[engine.cpuTeamIndex]?.name || 'West Side Orange';
+    const cpuChosePitch = rps.cpuChoseSide === 'pitch';
+    if (rpsHeadlineEl) rpsHeadlineEl.textContent = `${cpuName} Won!`;
+    if (rpsSubtitleEl) {
+      rpsSubtitleEl.innerHTML = cpuChosePitch
+        ? `${cpuName} chose to <strong>pitch first (Last Licks)</strong> — you're up to <strong>bat first</strong>!`
+        : `${cpuName} chose to <strong>bat first</strong> — you take the mound to <strong>pitch first (Last Licks)</strong>!`;
+    }
+    if (rpsResultLineEl) {
+      rpsResultLineEl.textContent = last ? last.headline : `${cpuName} wins!`;
+      rpsResultLineEl.classList.add('is-loss');
+    }
+  }
+}
+
 function syncUI() {
   const st = engine.state;
   const anyOverlay = controlsModalOpen || pitcherModalOpen;
@@ -172,12 +275,13 @@ function syncUI() {
   syncTouchModeAuto();
 
   modalTitle.hidden = st !== 'TITLE' || anyOverlay;
-  modalOddsEvens.hidden = st !== 'ODDS_EVENS' || anyOverlay;
+  modalRps.hidden = st !== 'RPS_SHOOT' || anyOverlay;
+  if (st === 'RPS_SHOOT') renderRpsModal();
   modalGameOver.hidden = st !== 'GAME_OVER' || anyOverlay;
   modalControls.hidden = !controlsModalOpen;
   modalPitcherSwap.hidden = !pitcherModalOpen;
 
-  const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(st);
+  const inActiveMatch = !['TITLE', 'RPS_SHOOT', 'GAME_OVER'].includes(st);
   btnWaterBreak.hidden = !inActiveMatch;
   btnWaterBreak.innerHTML = engine.isPausedWaterBreak
     ? '▶️ <span class="pill-label">Resume</span><span class="kb-hint"> [P]</span>'
@@ -337,7 +441,7 @@ btnStartGame.addEventListener('click', () => {
   sound.unlock();
   if (isMobileDevice()) requestMobileLandscape();
   sound.playWhistle('short');
-  engine.beginOddsOrEvens();
+  engine.beginRpsShoot();
 });
 
 btnTitleControls.addEventListener('click', () => toggleControlsModal(true));
@@ -347,19 +451,39 @@ modalControls.addEventListener('click', (e) => {
   if (e.target === modalControls) toggleControlsModal(false);
 });
 
-btnPickOdds.addEventListener('click', () => {
+btnRpsRock?.addEventListener('click', () => {
   sound.unlock();
-  engine.resolveOddsOrEvens('odds');
+  engine.playRpsRound('rock');
 });
 
-btnPickEvens.addEventListener('click', () => {
+btnRpsPaper?.addEventListener('click', () => {
   sound.unlock();
-  engine.resolveOddsOrEvens('evens');
+  engine.playRpsRound('paper');
+});
+
+btnRpsScissors?.addEventListener('click', () => {
+  sound.unlock();
+  engine.playRpsRound('scissors');
+});
+
+btnChooseBat?.addEventListener('click', () => {
+  sound.unlock();
+  engine.chooseFirstSide('bat');
+});
+
+btnChoosePitch?.addEventListener('click', () => {
+  sound.unlock();
+  engine.chooseFirstSide('pitch');
+});
+
+btnRpsPlayBall?.addEventListener('click', () => {
+  sound.unlock();
+  engine.confirmCpuRpsChoice();
 });
 
 btnPlayAgain.addEventListener('click', () => {
   sound.unlock();
-  engine.beginOddsOrEvens();
+  engine.beginRpsShoot();
 });
 
 btnWaterBreak.addEventListener('click', () => {
@@ -442,7 +566,7 @@ bindMobAction(mobBtnPeg, () => {
 // Auto-Pause on Mobile App Background & Resume Web Audio on Return
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    const inActiveMatch = !['TITLE', 'ODDS_EVENS', 'GAME_OVER'].includes(engine.state);
+    const inActiveMatch = !['TITLE', 'RPS_SHOOT', 'GAME_OVER'].includes(engine.state);
     if (inActiveMatch && !engine.isPausedWaterBreak) {
       engine.togglePauseWaterBreak();
     }
@@ -460,7 +584,7 @@ btnBatterReady?.addEventListener('click', (e) => {
   engine.signalBatterReady();
 });
 
-// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals
+// Global Keyboard Shortcuts: [H] / [?] Controls Guide, [M] Mute, [Esc] Close Modals, RPS keys
 window.addEventListener('keydown', (e) => {
   if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
     return;
@@ -477,6 +601,44 @@ window.addEventListener('keydown', (e) => {
     controlsModalOpen = false;
     pitcherModalOpen = false;
     syncUI();
+  } else if (!controlsModalOpen && !pitcherModalOpen && engine.state === 'RPS_SHOOT' && engine.rps && !e.repeat) {
+    if (engine.rps.phase === 'THROWING') {
+      if (e.code === 'Digit1' || e.code === 'KeyR') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.playRpsRound('rock');
+      } else if (e.code === 'Digit2' || e.code === 'KeyP') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.playRpsRound('paper');
+      } else if (e.code === 'Digit3' || e.code === 'KeyS') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.playRpsRound('scissors');
+      }
+    } else if (engine.rps.phase === 'CHOOSE_SIDE') {
+      if (e.code === 'Digit1' || e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.chooseFirstSide('bat');
+      } else if (e.code === 'Digit2' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.chooseFirstSide('pitch');
+      }
+    } else if (engine.rps.phase === 'CPU_CHOSE') {
+      if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        sound.unlock();
+        engine.confirmCpuRpsChoice();
+      }
+    }
   }
 }, true);
 
@@ -499,18 +661,23 @@ function checkModalGamepadShortcuts(dt) {
   }
   if (engine.state === 'TITLE' && f.justPressedA) {
     modalGamepadCooldown = 0.35;
-    engine.beginOddsOrEvens();
-  } else if (engine.state === 'ODDS_EVENS') {
-    if (f.justPressedA) {
+    engine.beginRpsShoot();
+  } else if (engine.state === 'RPS_SHOOT' && engine.rps) {
+    if (engine.rps.phase === 'CHOOSE_SIDE') {
+      if (f.justPressedA) {
+        modalGamepadCooldown = 0.35;
+        engine.chooseFirstSide('bat');
+      } else if (f.justPressedB) {
+        modalGamepadCooldown = 0.35;
+        engine.chooseFirstSide('pitch');
+      }
+    } else if (engine.rps.phase === 'CPU_CHOSE' && f.justPressedA) {
       modalGamepadCooldown = 0.35;
-      engine.resolveOddsOrEvens('odds');
-    } else if (f.justPressedB) {
-      modalGamepadCooldown = 0.35;
-      engine.resolveOddsOrEvens('evens');
+      engine.confirmCpuRpsChoice();
     }
   } else if (engine.state === 'GAME_OVER' && f.justPressedA) {
     modalGamepadCooldown = 0.35;
-    engine.beginOddsOrEvens();
+    engine.beginRpsShoot();
   }
 }
 

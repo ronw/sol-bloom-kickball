@@ -116,15 +116,46 @@
         </div>
       </div>
 
-      <!-- Pre-Game "Odds or Evens!" Modal -->
-      <div id="modal-odds-evens" class="modal-overlay" hidden>
-        <div class="modal-card">
-          <div class="badge-tag">WHO GETS LAST LICKS?</div>
-          <h2>"Once, Twice, Three… SHOOT!"</h2>
-          <p class="subtitle">Call <strong>Odds</strong><span class="kb-hint"> (<kbd>Space</kbd> / <kbd>A</kbd>)</span> or <strong>Evens</strong><span class="kb-hint"> (<kbd>Shift</kbd> / <kbd>B</kbd>)</span> to decide who kicks second and gets <strong>Last Licks</strong>!</p>
-          <div class="modal-actions">
-            <button id="btn-pick-odds" class="primary-btn">☝️ Call ODDS<span class="kb-hint"> [Space]</span></button>
-            <button id="btn-pick-evens" class="primary-btn alt-btn">✌️ Call EVENS<span class="kb-hint"> [Shift]</span></button>
+      <!-- Pre-Game Rock, Paper, Scissors Modal (Sol Bloom Rules, Best of 1) -->
+      <div id="modal-rps" class="modal-overlay" hidden>
+        <div class="modal-card rps-card">
+          <div class="badge-tag">SOL BLOOM RULES • ROCK, PAPER, SCISSORS</div>
+          <h2 id="rps-headline">Rock, Paper, Scissors!</h2>
+          <p id="rps-subtitle" class="subtitle">
+            Win <strong>Rock, Paper, Scissors</strong> to choose whether to <strong>bat first</strong> or <strong>pitch first</strong>!
+          </p>
+
+          <!-- Clash Arena -->
+          <div class="rps-arena" id="rps-arena">
+            <div class="rps-hand-box">
+              <div class="rps-hand-emoji" id="rps-user-hand">🤜</div>
+              <div class="rps-hand-label" id="rps-user-label">You</div>
+            </div>
+            <div class="rps-vs">VS</div>
+            <div class="rps-hand-box">
+              <div class="rps-hand-emoji" id="rps-cpu-hand">🤛</div>
+              <div class="rps-hand-label" id="rps-cpu-label">CPU</div>
+            </div>
+          </div>
+
+          <div class="rps-result-line" id="rps-result-line">Throw Rock, Paper, or Scissors — ties shoot again!</div>
+
+          <!-- Phase 1: Throw Rock / Paper / Scissors -->
+          <div class="modal-actions rps-actions" id="rps-throw-actions">
+            <button id="btn-rps-rock" type="button" class="primary-btn rps-btn">🪨 Rock<span class="kb-hint"> [1 / R]</span></button>
+            <button id="btn-rps-paper" type="button" class="primary-btn alt-btn rps-btn">📄 Paper<span class="kb-hint"> [2 / P]</span></button>
+            <button id="btn-rps-scissors" type="button" class="primary-btn rps-scissors-btn rps-btn">✂️ Scissors<span class="kb-hint"> [3 / S]</span></button>
+          </div>
+
+          <!-- Phase 2a: User Won -> Choose Bat First or Pitch First -->
+          <div class="modal-actions" id="rps-choose-actions" hidden>
+            <button id="btn-choose-bat" type="button" class="primary-btn">👟 Bat First<span class="kb-hint"> [1 / Space]</span></button>
+            <button id="btn-choose-pitch" type="button" class="primary-btn alt-btn">⚾ Pitch First (Last Licks)<span class="kb-hint"> [2 / Shift]</span></button>
+          </div>
+
+          <!-- Phase 2b: CPU Won -> Confirm & Play Ball -->
+          <div class="modal-actions" id="rps-cpu-continue" hidden>
+            <button id="btn-rps-playball" type="button" class="primary-btn">🔴 Play Ball!<span class="kb-hint"> [Space]</span></button>
           </div>
         </div>
       </div>
