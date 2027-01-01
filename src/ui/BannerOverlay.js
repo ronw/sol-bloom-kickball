@@ -19,6 +19,8 @@ const BANNER_THEMES = {
   overthrow: { bg1: '#f59e0b', bg2: '#ea580c', border: '#fef08a', text: '#ffffff', badge: 'SOL BLOOM OVERTHROW RULE!' },
   newKid: { bg1: '#14b8a6', bg2: '#0f766e', border: '#ffffff', text: '#ffffff', badge: 'JOINING THE SMALLER TEAM!' },
   goingHome: { bg1: '#6366f1', bg2: '#4338ca', border: '#fbcfe8', text: '#ffffff', badge: 'CALLED HOME AT THE GATE!' },
+  upToKick: { bg1: '#ea580c', bg2: '#c2410c', border: '#fde047', text: '#ffffff', badge: 'SWITCH SIDES • OFFENSE' },
+  takeTheField: { bg1: '#0284c7', bg2: '#0369a1', border: '#bae6fd', text: '#ffffff', badge: 'SWITCH SIDES • DEFENSE' },
   info: { bg1: '#1e293b', bg2: '#0f172a', border: '#38bdf8', text: '#f8fafc', badge: 'SOL BLOOM KICKBALL' }
 };
 

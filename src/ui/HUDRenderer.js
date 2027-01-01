@@ -375,8 +375,8 @@ export function renderWorldTacticalOverlays(ctx, engine) {
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 3.8;
         ctx.textAlign = 'center';
-        ctx.strokeText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
-        ctx.fillText(pState.slingshotLabel, MOUND.x, MOUND.y - 104);
+        ctx.strokeText(pState.slingshotLabel, MOUND.x, MOUND.y - 118);
+        ctx.fillText(pState.slingshotLabel, MOUND.x, MOUND.y - 118);
       } else if (state === 'PLAYER_PITCH_AIM') {
         const isTouch = engine.input.activeInputDevice === 'touch' || engine.input.isTouchDevice;
         const prompt = isTouch ? 'DRAG BACK ANYWHERE TO PITCH!' : 'PULL BACK & RELEASE TO PITCH!';
@@ -385,17 +385,17 @@ export function renderWorldTacticalOverlays(ctx, engine) {
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 3.6;
         ctx.textAlign = 'center';
-        ctx.strokeText(prompt, MOUND.x, MOUND.y - 104);
-        ctx.fillText(prompt, MOUND.x, MOUND.y - 104);
+        ctx.strokeText(prompt, MOUND.x, MOUND.y - 118);
+        ctx.fillText(prompt, MOUND.x, MOUND.y - 118);
       }
     }
 
-    // 4-Zone Precision Meter (Red | Yellow | Green | Gold Bullseye!) — cleanly above Pitcher name pill!
+    // 4-Zone Precision Meter (Red | Yellow | Green | Gold Bullseye!) — cleanly above Pitcher badge!
     if (state === 'PLAYER_PITCH_METER') {
       const mw = 136;
       const mh = 17;
       const mx = MOUND.x - mw * 0.5;
-      const my = MOUND.y - 114;
+      const my = MOUND.y - 128;
 
       ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
       ctx.beginPath();
@@ -442,7 +442,7 @@ export function renderWorldTacticalOverlays(ctx, engine) {
       const mw = 104;
       const mh = 11;
       const mx = MOUND.x - mw * 0.5;
-      const my = MOUND.y - 108;
+      const my = MOUND.y - 120;
       ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
       ctx.beginPath();
       ctx.roundRect(mx - 2, my - 2, mw + 4, mh + 4, 5);
@@ -465,6 +465,94 @@ export function renderWorldTacticalOverlays(ctx, engine) {
 
     ctx.restore();
   }
+
+  // 4. Pulsing Ground Spotlight Ring under the active KICKER or PITCHER (drawn beneath characters!)
+  const activeAnchor = getActiveRoleAnchorTarget(engine);
+  if (activeAnchor) {
+    const pulse = 1 + 0.08 * Math.sin(engine.animTime * 6.5);
+    ctx.save();
+    ctx.translate(activeAnchor.x, activeAnchor.y);
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 38 * pulse, 16 * pulse, 0, 0, Math.PI * 2);
+    ctx.fillStyle = activeAnchor.isBatting ? 'rgba(251, 146, 60, 0.24)' : 'rgba(56, 189, 248, 0.24)';
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = activeAnchor.isBatting ? '#fb923c' : '#38bdf8';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/**
+ * Returns the world-space target for the on-field KICKER / PITCHER role anchor during duel states.
+ */
+function getActiveRoleAnchorTarget(engine) {
+  if (engine.isPausedWaterBreak) return null;
+  const { state } = engine;
+  const isBatting = engine.isUserTeamBatting();
+
+  if (isBatting && (state === 'BATTER_READY' || state === 'PRE_PITCH' || state === 'PITCHING')) {
+    if (!engine.batterEntity) return null;
+    return {
+      x: engine.batterEntity.x,
+      y: engine.batterEntity.y,
+      isBatting: true,
+      label: 'KICKER'
+    };
+  }
+  if (!isBatting && (state === 'PLAYER_PITCH_AIM' || state === 'PLAYER_PITCH_METER' || state === 'PITCHING')) {
+    const pitcher = engine.fielders?.find((f) => f.role === 'P') || engine.fielders?.[0];
+    if (!pitcher) return null;
+    return {
+      x: pitcher.x,
+      y: pitcher.y,
+      isBatting: false,
+      label: 'PITCHER'
+    };
+  }
+  return null;
+}
+
+/**
+ * Draw the floating on-field "KICKER" or "PITCHER" chevron badge above the active kid (drawn over characters).
+ */
+export function renderActiveRoleBadge(ctx, engine) {
+  const anchor = getActiveRoleAnchorTarget(engine);
+  if (!anchor) return;
+
+  const bob = Math.sin(engine.animTime * 5.5) * 4;
+  const bg = anchor.isBatting ? '#ea580c' : '#0284c7';
+  const border = anchor.isBatting ? '#fde047' : '#bae6fd';
+
+  ctx.save();
+  ctx.translate(anchor.x, anchor.y - 84 + bob);
+
+  ctx.font = '900 15px system-ui, -apple-system, sans-serif';
+  const tw = ctx.measureText(anchor.label).width + 24;
+  const h = 26;
+
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(-tw * 0.5, -h * 0.5, tw, h, 9);
+  ctx.fill();
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+
+  // Downward pointer chevron
+  ctx.beginPath();
+  ctx.moveTo(-7, h * 0.5);
+  ctx.lineTo(7, h * 0.5);
+  ctx.lineTo(0, h * 0.5 + 9);
+  ctx.closePath();
+  ctx.fillStyle = border;
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(anchor.label, 0, 0.5);
+  ctx.restore();
 }
 
 /**

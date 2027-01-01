@@ -28,7 +28,7 @@ import { BackgroundLife } from '../entities/BackgroundLife.js';
 import { LightingSystem, TIME_PHASES } from '../ui/LightingSystem.js';
 import { BannerOverlay } from '../ui/BannerOverlay.js';
 import { ChalkScoreboard } from '../ui/ChalkScoreboard.js';
-import { PITCH_TYPES, PITCH_BAR_LAYOUT, renderWorldTacticalOverlays, renderScreenHUD } from '../ui/HUDRenderer.js';
+import { PITCH_TYPES, PITCH_BAR_LAYOUT, renderWorldTacticalOverlays, renderActiveRoleBadge, renderScreenHUD } from '../ui/HUDRenderer.js';
 
 const BASE_COORDS = [BASES.home, BASES.first, BASES.second, BASES.third, BASES.home];
 
@@ -422,9 +422,11 @@ export class GameEngine {
     this.runners = [];
 
     // Check if this is "LAST LICKS!!" (bottom of the final scheduled inning!)
+    let showedLastLicks = false;
     if (!isFirstHalfOfGame && this.half === 'bottom' && this._isScheduledFinalInning()) {
       if (this.lastLicksShownForInning !== this.inning) {
         this.lastLicksShownForInning = this.inning;
+        showedLastLicks = true;
         this.banners.showBanner(
           'LAST LICKS!!',
           `${this.teams[this.homeTeamIndex].name}'s final shot at bat!`,
@@ -432,6 +434,25 @@ export class GameEngine {
           2.8
         );
         this._coachSay('lastLicks', 'double', 'lastLicks');
+      }
+    }
+
+    // Half-inning role transition splash so batting vs. pitching is unmistakable
+    if (!showedLastLicks) {
+      if (this.isUserTeamBatting()) {
+        this.banners.showBanner(
+          '👟 UP TO KICK!',
+          isFirstHalfOfGame ? 'Your team is up first — step up to Home Plate!' : 'Your team is at bat — step up to Home Plate!',
+          'upToKick',
+          2.0
+        );
+      } else {
+        this.banners.showBanner(
+          '⚾ TAKE THE FIELD!',
+          isFirstHalfOfGame ? 'You\'re pitching first — take the mound!' : 'You\'re on the mound — pitch to the CPU!',
+          'takeTheField',
+          2.0
+        );
       }
     }
 
@@ -2851,6 +2872,11 @@ export class GameEngine {
       const holding = this.ball.mode === 'held' && this.ball.holder === f && !this.isPausedWaterBreak;
       const ageScale = getKidAgeScale(f.kid.age);
 
+      const hidePitcherNameForBadge =
+        f.role === 'P' &&
+        !this.isUserTeamBatting() &&
+        (this.state === 'PLAYER_PITCH_AIM' || this.state === 'PLAYER_PITCH_METER' || this.state === 'PITCHING');
+
       renderList.push({
         y: f.y,
         draw: (c) => drawCharacter(c, {
@@ -2867,7 +2893,7 @@ export class GameEngine {
           hasBall: holding,
           shadowStretch,
           shadowAngle,
-          label: isSelected ? `${f.kid.name} (${f.role})` : null
+          label: (isSelected && !hidePitcherNameForBadge) ? `${f.kid.name} (${f.role})` : null
         })
       });
     }
@@ -2964,6 +2990,9 @@ export class GameEngine {
     for (const item of renderList) {
       item.draw(ctx);
     }
+
+    // 3b. Floating on-field "KICKER" / "PITCHER" chevron badge above the active kid
+    renderActiveRoleBadge(ctx, this);
 
     // 4. Red Rubber Kickball (when in flight / rolling!)
     if (this.ball.mode !== 'held' && this.ball.mode !== 'dead' && !this.isPausedWaterBreak) {
