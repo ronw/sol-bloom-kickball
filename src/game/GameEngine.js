@@ -177,6 +177,8 @@ export class GameEngine {
     this.pegWindowTimer = 0;
     this.pegWindowActive = false;
     this.sendEmCooldown = 0;
+    this.overthrowAwardActive = false;
+    this.overthrowTimer = 0;
 
     // On-base & active runners
     this.baseOccupants = { 1: null, 2: null, 3: null };
@@ -1344,6 +1346,8 @@ export class GameEngine {
     this.infieldHoldTimer = 0;
     this.userHoldAutoThrowTimer = 0;
     this.backupFielder = null;
+    this.overthrowAwardActive = false;
+    this.overthrowTimer = 0;
 
     const batter = this.getCurrentBatter();
     const batTeamIdx = this.half === 'top' ? this.awayTeamIndex : this.homeTeamIndex;
@@ -1525,6 +1529,11 @@ export class GameEngine {
         this.sound.playFanfare();
         this._awardAutomaticHomeRun('homeRun', 'OVER THE CHAIN-LINK FENCE!');
         return;
+      } else if (ev.type === 'fenceBounce') {
+        this.sound.playFenceClang();
+      } else if (ev.type === 'overthrow') {
+        this._handleOverthrow(ev);
+        if (this.state !== 'BALL_IN_PLAY') return;
       } else if (ev.type === 'pegHit') {
         this._handlePegCollision(ev.runner, ev.headShot);
         if (this.state !== 'BALL_IN_PLAY') return;
@@ -1555,7 +1564,7 @@ export class GameEngine {
 
   canCallSendEm() {
     if (!this.isUserTeamBatting() || this.state !== 'BALL_IN_PLAY' || this.sendEmCooldown > 0) return false;
-    if (this.ball.mode === 'dead') return false;
+    if (this.ball.mode === 'dead' || this.overthrowAwardActive) return false;
     return this.runners.some((r) => !r.isOut && !r.scored && r.targetBase < 4 && (!this.flyBallCaught || r.taggedUpAfterCatch));
   }
 
@@ -1571,7 +1580,7 @@ export class GameEngine {
 
   _updateBaserunners(dt, inputFrame) {
     // Team Captain 1-Button Offense Gamble: [Space] / Click / Tap / [A] / [E] = "SEND 'EM!" (wave lead runner for extra base!)
-    if (this.isUserTeamBatting()) {
+    if (!this.overthrowAwardActive && this.isUserTeamBatting()) {
       const sendTrigger = (inputFrame.justPressedA || inputFrame.justPressedAdvance || !!inputFrame.canvasTap) && this.playElapsed > 0.25;
       if (sendTrigger && this.canCallSendEm()) {
         this.sendEmCooldown = 0.55;
@@ -1602,7 +1611,7 @@ export class GameEngine {
 
     // Smart Auto-Stretch when ball is loose deep in the outfield / basketball courts!
     const ballDistFromDiamond = Math.hypot(this.ball.x - MOUND.x, this.ball.y - MOUND.y);
-    if (!this.flyBallCaught && this.ball.groundBounces > 0 && this.ball.mode === 'inPlay' && ballDistFromDiamond > 330) {
+    if (!this.overthrowAwardActive && !this.flyBallCaught && this.ball.groundBounces > 0 && this.ball.mode === 'inPlay' && ballDistFromDiamond > 330) {
       for (const r of this.runners) {
         if (r.isOut || r.scored) continue;
         if (Math.abs(r.progress - r.targetBase) < 0.08 && r.targetBase < 4) {
@@ -1718,7 +1727,9 @@ export class GameEngine {
         f.anim = 'dive';
       } else if (this.ball.mode === 'held' && this.ball.holder === f) {
         f.anim = 'idle';
-        if (f.throwDelay > 0) {
+        if (this.overthrowAwardActive) {
+          // Dead ball on overthrow — fielders hold up while runners take their 1 awarded base!
+        } else if (f.throwDelay > 0) {
           // Brief gather & windup beat after scooping the ball!
         } else if (userFielding) {
           // Team Captain Defense: Auto-fielders step onto nearby forced bases, OR flash a 1-button "PEG 'EM!" gamble window!
@@ -1783,7 +1794,7 @@ export class GameEngine {
       if (this.state !== 'BALL_IN_PLAY') return;
 
       // Check Base Force-Outs, Tag-Up Appeal Outs & Runner Tag-Outs if holding ball!
-      if (this.ball.mode === 'held' && this.ball.holder === f) {
+      if (!this.overthrowAwardActive && this.ball.mode === 'held' && this.ball.holder === f) {
         this._checkHolderBaseAndTagOuts(f);
         if (this.state !== 'BALL_IN_PLAY') return;
       }
@@ -1868,6 +1879,15 @@ export class GameEngine {
 
     // 1. Receiving a teammate's throw!
     if (this.ball.mode === 'throw') {
+      // If this throw was airmailed as an overthrow, let it sail right past the covering baseman!
+      if (this.ball.isOverthrow && this.ball.throwTargetBasePos) {
+        const distFromTargetBase = Math.hypot(fielder.x - this.ball.throwTargetBasePos.x, fielder.y - this.ball.throwTargetBasePos.y);
+        if (distFromTargetBase < 52) {
+          fielder.errorCooldown = 0.45;
+          this._spawnFloatingCallout(fielder.x, fielder.y - 52, 'TOO HIGH!!', '#fb923c');
+          return;
+        }
+      }
       const targetBaseName = this.ball.throwTargetBase;
       this.ball.attachTo(fielder);
       this.selectedFielder = fielder;
@@ -2133,25 +2153,67 @@ export class GameEngine {
   _throwToBase(holder, baseName, arm) {
     const bPos = BASES[baseName];
     if (!bPos) return;
-    const dist = Math.hypot(holder.x - bPos.x, holder.y - bPos.y);
+    const dx = bPos.x - holder.x;
+    const dy = bPos.y - holder.y;
+    const dist = Math.hypot(dx, dy);
     if (dist < 22) return; // Already at that base!
 
-    // Kids occasionally sail long outfield throws slightly off-line!
     const isOutfield = holder.role.includes('F') || holder.role === 'ROV' || holder.role === 'OF';
-    const age = holder.kid?.age || 9;
+    const age = Math.max(6, Math.min(11, Number(holder.kid?.age) || 9));
+    const isOverthrowBase = baseName === 'first' || baseName === 'third' || baseName === 'home';
+    const isRushed = this.runners.some(
+      (r) => !r.isOut && !r.scored && !r.isOnBase && Math.hypot(r.x - bPos.x, r.y - bPos.y) < 135
+    );
+    const isDark = this.lighting.phase !== TIME_PHASES.DAYTIME;
+
+    // Classic playground overthrows: kids rushing throws to 1st, 3rd, or Home (or long throws)
+    // occasionally airmail it past the baseman toward the benches/fence — triggering Coach's
+    // "ONE BASE ON AN OVERTHROW!" rule (~1-2 times per 5-inning game)!
+    let overthrowProb = 0;
+    if (dist > 105 && isOverthrowBase) {
+      // Base rate scaled by age (6yo: 9%, 9yo: 5.4%, 11yo: 3%) + low-arm / rush / distance / dusk
+      overthrowProb = 0.09 - (age - 6) * 0.012;
+      if (arm <= 6) overthrowProb += 0.025;
+      if (isRushed) overthrowProb += 0.03;
+      if (dist > 260) overthrowProb += 0.025;
+      if (isOutfield) overthrowProb += 0.02;
+      if (isDark) overthrowProb += 0.015;
+      overthrowProb = Math.max(0.025, Math.min(0.16, overthrowProb));
+    } else if (isOutfield && dist > 260) {
+      overthrowProb = age <= 8 || arm <= 6 ? 0.05 : 0.02;
+    }
+
+    if (Math.random() < overthrowProb) {
+      // Sail the ball clearly PAST the base along the throw vector (toward foul benches/fence!)
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const px = -uy;
+      const py = ux;
+      const overshoot = 130 + Math.random() * 75;
+      const lateral = (Math.random() - 0.5) * 44;
+      const target = {
+        x: bPos.x + ux * overshoot + px * lateral,
+        y: bPos.y + uy * overshoot + py * lateral
+      };
+      this._spawnFloatingCallout(holder.x, holder.y - 48, 'OVERTHROW!!', '#fb923c');
+      this.ball.launchThrowToBase(holder, baseName, target, arm, { isOverthrow: true, basePos: bPos });
+      return;
+    }
+
+    // Mild off-line outfield throws that stay playable (not a full dead-ball overthrow)
     const wildProb = isOutfield && dist > 250
-      ? (age <= 8 || arm <= 6 ? 0.24 : 0.10)
-      : 0.03;
+      ? (age <= 8 || arm <= 6 ? 0.14 : 0.06)
+      : 0.02;
 
     let target = bPos;
     if (Math.random() < wildProb) {
       const angle = Math.random() * Math.PI * 2;
-      const err = 34 + Math.random() * 24;
+      const err = 30 + Math.random() * 20;
       target = { x: bPos.x + Math.cos(angle) * err, y: bPos.y + Math.sin(angle) * err };
-      this._spawnFloatingCallout(holder.x, holder.y - 48, 'WILD THROW!', '#fb923c');
+      this._spawnFloatingCallout(holder.x, holder.y - 48, 'OFF-LINE THROW!', '#fb923c');
     }
 
-    this.ball.launchThrowToBase(holder, baseName, target, arm);
+    this.ball.launchThrowToBase(holder, baseName, target, arm, { isOverthrow: false, basePos: bPos });
   }
 
   getNearestExposedRunner(fromEntity) {
@@ -2238,6 +2300,15 @@ export class GameEngine {
   _checkPlayCompletion(dt) {
     const liveRunners = this.runners.filter((r) => !r.isOut && !r.scored);
     const allSettled = liveRunners.every((r) => r.isOnBase);
+
+    // Dead-ball overthrow award: let every runner finish jogging safely to their +1 base, then move on!
+    if (this.overthrowAwardActive) {
+      this.overthrowTimer += dt;
+      if ((allSettled && this.overthrowTimer >= 1.25) || this.overthrowTimer >= 4.2) {
+        this._commitRunnersAndNextBatter();
+      }
+      return;
+    }
 
     const holderNearInfield = this.ball.mode === 'held' && this.ball.holder &&
       Math.hypot(this.ball.holder.x - MOUND.x, this.ball.holder.y - MOUND.y) < 340;
@@ -2335,6 +2406,53 @@ export class GameEngine {
     this.state = 'PLAY_RESET';
     this.stateTimer = 2.4;
     this.pendingResetAction = () => this._prepareNextBatter();
+    this.onUIChange();
+  }
+
+  _handleOverthrow(ev) {
+    if (this.overthrowAwardActive) return;
+    if (ev.baseName === 'mound') return;
+
+    const liveRunners = this.runners
+      .filter((r) => !r.isOut && !r.scored)
+      .sort((a, b) => b.progress - a.progress);
+    if (liveRunners.length === 0) return;
+
+    this.overthrowAwardActive = true;
+    this.overthrowTimer = 0;
+    this.pegWindowActive = false;
+
+    // Award every live runner exactly ONE extra base (and cap them there — no circling the diamond!)
+    let prevAwarded = 5;
+    for (const r of liveRunners) {
+      const baseAtThrow = Math.max(1, Math.ceil(r.progress - 0.05));
+      let awarded = Math.min(4, baseAtThrow + 1);
+      if (awarded < 4 && awarded >= prevAwarded) {
+        awarded = Math.max(1, prevAwarded - 1);
+      }
+      r.targetBase = awarded;
+      r.overranFirst = false;
+      r.taggedUpAfterCatch = true;
+      r.isOnBase = false;
+      prevAwarded = awarded;
+    }
+
+    const baseLabels = { first: '1st', second: '2nd', third: '3rd', home: 'Home' };
+    const bLabel = baseLabels[ev.baseName] || 'the base';
+    let subtitle = `Throw sailed past ${bLabel} — every runner takes 1 base!`;
+    if (ev.reason === 'benches') {
+      subtitle = 'Overthrow bounced into the park benches — 1 base only!';
+    } else if (ev.reason === 'fence' || ev.reason === 'overFence') {
+      subtitle = 'Overthrow hit the outer fence — every runner takes 1 base!';
+    } else if (ev.reason === 'outTheGap') {
+      subtitle = 'Overthrow escaped the playground — take 1 base!';
+    }
+
+    this._coachSay('overthrow', 'double');
+    this.banners.showBanner('ONE BASE ON AN OVERTHROW!!', subtitle, 'overthrow', 2.6);
+    this.screenShake = 4.5;
+    this._spawnImpactRing(ev.x, ev.y, '#f59e0b', 56);
+    this._spawnFloatingCallout(ev.x, ev.y - 36, 'ONE BASE!!', '#fde047');
     this.onUIChange();
   }
 

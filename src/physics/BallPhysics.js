@@ -57,7 +57,12 @@ export class BallPhysics {
 
     // Throw / Peg target tracking
     this.throwTargetBase = null;
+    this.throwTargetBasePos = null;
+    this.throwOrigin = null;
     this.throwerId = null;
+    this.isFromThrow = false;
+    this.isOverthrow = false;
+    this.overthrowTriggered = false;
 
     // Visual juice (trails & rubber squish)
     this.trail = [];
@@ -74,6 +79,12 @@ export class BallPhysics {
     this.vz = 0;
     this.z = 16;
     this.isCaromCatchable = false;
+    this.isFromThrow = false;
+    this.isOverthrow = false;
+    this.overthrowTriggered = false;
+    this.throwTargetBase = null;
+    this.throwTargetBasePos = null;
+    this.throwOrigin = null;
     if (entity) {
       this.x = entity.x;
       this.y = entity.y;
@@ -188,6 +199,12 @@ export class BallPhysics {
     this.isCaromCatchable = false;
     this.lockedFair = null;
     this.passedBasesDistance = false;
+    this.isFromThrow = false;
+    this.isOverthrow = false;
+    this.overthrowTriggered = false;
+    this.throwTargetBase = null;
+    this.throwTargetBasePos = null;
+    this.throwOrigin = null;
 
     this.vx = Math.cos(angleRad) * exitSpeed;
     this.vy = Math.sin(angleRad) * exitSpeed;
@@ -201,11 +218,16 @@ export class BallPhysics {
   /**
    * Throw to a base ('first' | 'second' | 'third' | 'home') or fielder spot.
    */
-  launchThrowToBase(fromEntity, baseName, targetPos, armStat = 7) {
+  launchThrowToBase(fromEntity, baseName, targetPos, armStat = 7, options = {}) {
     this.mode = 'throw';
     this.holder = null;
     this.throwerId = fromEntity.id;
     this.throwTargetBase = baseName;
+    this.throwTargetBasePos = options.basePos ? { x: options.basePos.x, y: options.basePos.y } : null;
+    this.throwOrigin = { x: fromEntity.x, y: fromEntity.y };
+    this.isFromThrow = true;
+    this.isOverthrow = !!options.isOverthrow;
+    this.overthrowTriggered = false;
     this.x = fromEntity.x;
     this.y = fromEntity.y;
     this.z = 20;
@@ -213,13 +235,15 @@ export class BallPhysics {
     const dx = targetPos.x - this.x;
     const dy = targetPos.y - this.y;
     const dist = Math.max(1, Math.hypot(dx, dy));
-    const speed = 435 + armStat * 24;
+    const speed = (435 + armStat * 24) * (this.isOverthrow ? 1.07 : 1.0);
     const flightTime = dist / speed;
 
     this.vx = (dx / dist) * speed;
     this.vy = (dy / dist) * speed;
-    // Slight arc so long outfield throws look awesome
-    this.vz = Math.max(0, 0.5 * GRAVITY * flightTime - 4 / Math.max(0.12, flightTime));
+    // Slight arc so long outfield throws look awesome; overthrows sail higher past the baseman!
+    const baseVz = Math.max(0, 0.5 * GRAVITY * flightTime - 4 / Math.max(0.12, flightTime));
+    this.vz = this.isOverthrow ? baseVz + 36 : baseVz;
+    this.trailColor = this.isOverthrow ? '#fb923c' : null;
     this.isCaromCatchable = false;
   }
 
@@ -231,6 +255,11 @@ export class BallPhysics {
     this.holder = null;
     this.throwerId = fromEntity.id;
     this.throwTargetBase = null;
+    this.throwTargetBasePos = null;
+    this.throwOrigin = { x: fromEntity.x, y: fromEntity.y };
+    this.isFromThrow = true;
+    this.isOverthrow = false;
+    this.overthrowTriggered = false;
     this.x = fromEntity.x;
     this.y = fromEntity.y;
     this.z = 19;
@@ -360,6 +389,16 @@ export class BallPhysics {
           this.vx *= 0.62;
           this.vy *= 0.62;
           events.push({ type: 'bounce', x: this.x, y: this.y, surface, intensity: 0.45 });
+          if (this.isOverthrow && !this.overthrowTriggered) {
+            this.overthrowTriggered = true;
+            events.push({
+              type: 'overthrow',
+              baseName: this.throwTargetBase,
+              reason: !isFairTerritory(this.x, this.y) ? 'foulTerritory' : 'wildThrow',
+              x: this.x,
+              y: this.y
+            });
+          }
         } else if (this.mode === 'pitch' && impactSpeed > 30) {
           events.push({ type: 'bounce', x: this.x, y: this.y, surface, intensity: 0.35 });
         }
@@ -447,87 +486,119 @@ export class BallPhysics {
       }
     }
 
-    // 3. KICKED / LOOSE BALL IN PLAY OBSTACLE & BOUNDARY CHECKS
-    if (this.mode === 'inPlay' || this.mode === 'peg') {
-      const dHome = distanceFromHome(this.x, this.y);
-
-      // Track rolling ball passing 1st/3rd base distance
-      if (!this.passedBasesDistance && dHome >= 224) {
-        this.passedBasesDistance = true;
-        if (this.groundBounces > 0 && this.lockedFair === null) {
-          this.lockedFair = isFairTerritory(this.x, this.y);
-          if (!this.lockedFair) {
-            events.push({ type: 'foulBall', reason: 'rolledFoulPastBase' });
-            return events;
-          }
+    // 2B. OVERTHROW SAIL-PAST DETECTION (Throw sailed clearly past the intended base!)
+    if (this.isFromThrow && this.isOverthrow && !this.overthrowTriggered && this.throwTargetBasePos && this.throwOrigin) {
+      const tdx = this.throwTargetBasePos.x - this.throwOrigin.x;
+      const tdy = this.throwTargetBasePos.y - this.throwOrigin.y;
+      const tLen = Math.hypot(tdx, tdy);
+      if (tLen > 1) {
+        const pastProj = ((this.x - this.throwTargetBasePos.x) * tdx + (this.y - this.throwTargetBasePos.y) * tdy) / tLen;
+        if (pastProj >= 52) {
+          this.overthrowTriggered = true;
+          events.push({
+            type: 'overthrow',
+            baseName: this.throwTargetBase,
+            reason: !isFairTerritory(this.x, this.y) ? 'foulTerritory' : 'sailedPastBase',
+            x: this.x,
+            y: this.y
+          });
         }
       }
+    }
 
-      // Check if ball rolled to a stop before passing 1st/3rd base!
-      if (speed2D < 10 && this.z <= 1) {
-        this.vx = 0;
-        this.vy = 0;
-        if (this.lockedFair === null) {
-          if (dHome < MIN_KICK_BUNT_RADIUS) {
-            this.lockedFair = false;
-            events.push({ type: 'foulBunt' });
-            return events;
-          }
-          this.lockedFair = isFairTerritory(this.x, this.y);
-          if (!this.lockedFair) {
-            events.push({ type: 'foulBall', reason: 'settledFoul' });
-            return events;
-          }
-        }
-      }
+    // 3. KICKED / LOOSE / THROWN BALL OBSTACLE & BOUNDARY CHECKS
+    if (this.mode === 'inPlay' || this.mode === 'peg' || this.mode === 'throw') {
+      const isKickedBall = !this.isFromThrow && (this.mode === 'inPlay' || this.mode === 'peg');
 
-      // A. Basketball Hoops ("SWISH!" Home Run & Backboard Carom)
-      for (const hoop of BASKETBALL_HOOPS) {
-        // Descending swish check through rim
-        if (this.vz < 0 && prevZ >= hoop.rimZ - 6 && this.z <= hoop.rimZ + 8) {
-          const dRim = Math.hypot(this.x - hoop.rimX, this.y - hoop.rimY);
-          if (dRim <= hoop.rimRadius) {
-            events.push({ type: 'swishHomeRun', hoop });
-            return events;
+      if (isKickedBall) {
+        const dHome = distanceFromHome(this.x, this.y);
+
+        // Track rolling ball passing 1st/3rd base distance
+        if (!this.passedBasesDistance && dHome >= 224) {
+          this.passedBasesDistance = true;
+          if (this.groundBounces > 0 && this.lockedFair === null) {
+            this.lockedFair = isFairTerritory(this.x, this.y);
+            if (!this.lockedFair) {
+              events.push({ type: 'foulBall', reason: 'rolledFoulPastBase' });
+              return events;
+            }
           }
         }
-        // Backboard bounce / carom
-        const bb = hoop.backboard;
-        if (
-          ((prevX > bb.x && this.x <= bb.x) || (prevX < bb.x && this.x >= bb.x)) &&
-          this.y >= bb.yMin && this.y <= bb.yMax &&
-          this.z >= bb.zMin && this.z <= bb.zMax
-        ) {
-          this.x = prevX;
-          this.vx = Math.abs(this.vx) * 0.65;
-          this.vy += (Math.random() - 0.5) * 40;
-          this._registerCarom('backboard', events);
-        }
-      }
 
-      // B. Overhanging Tree Branches (Leaf burst + 1-Carom Catchable!)
-      if (this.treeCooldown <= 0 && this.z >= 105) {
-        for (const tree of OVERHANGING_TREES) {
-          if (this.z >= tree.zMin && this.z <= tree.zMax) {
-            const dtTree = Math.hypot(this.x - tree.x, this.y - tree.y);
-            if (dtTree <= tree.r) {
-              this.treeCooldown = 0.45;
-              const nx = (this.x - tree.x) / Math.max(1, dtTree);
-              const ny = (this.y - tree.y) / Math.max(1, dtTree);
-              this.vx = this.vx * 0.48 + nx * 65;
-              this.vy = this.vy * 0.48 + ny * 65;
-              this.vz = Math.min(this.vz, -25);
-              this._registerCarom('tree', events);
-              break;
+        // Check if ball rolled to a stop before passing 1st/3rd base!
+        if (speed2D < 10 && this.z <= 1) {
+          this.vx = 0;
+          this.vy = 0;
+          if (this.lockedFair === null) {
+            if (dHome < MIN_KICK_BUNT_RADIUS) {
+              this.lockedFair = false;
+              events.push({ type: 'foulBunt' });
+              return events;
+            }
+            this.lockedFair = isFairTerritory(this.x, this.y);
+            if (!this.lockedFair) {
+              events.push({ type: 'foulBall', reason: 'settledFoul' });
+              return events;
+            }
+          }
+        }
+
+        // A. Basketball Hoops ("SWISH!" Home Run & Backboard Carom)
+        for (const hoop of BASKETBALL_HOOPS) {
+          // Descending swish check through rim
+          if (this.vz < 0 && prevZ >= hoop.rimZ - 6 && this.z <= hoop.rimZ + 8) {
+            const dRim = Math.hypot(this.x - hoop.rimX, this.y - hoop.rimY);
+            if (dRim <= hoop.rimRadius) {
+              events.push({ type: 'swishHomeRun', hoop });
+              return events;
+            }
+          }
+          // Backboard bounce / carom
+          const bb = hoop.backboard;
+          if (
+            ((prevX > bb.x && this.x <= bb.x) || (prevX < bb.x && this.x >= bb.x)) &&
+            this.y >= bb.yMin && this.y <= bb.yMax &&
+            this.z >= bb.zMin && this.z <= bb.zMax
+          ) {
+            this.x = prevX;
+            this.vx = Math.abs(this.vx) * 0.65;
+            this.vy += (Math.random() - 0.5) * 40;
+            this._registerCarom('backboard', events);
+          }
+        }
+
+        // B. Overhanging Tree Branches (Leaf burst + 1-Carom Catchable!)
+        if (this.treeCooldown <= 0 && this.z >= 105) {
+          for (const tree of OVERHANGING_TREES) {
+            if (this.z >= tree.zMin && this.z <= tree.zMax) {
+              const dtTree = Math.hypot(this.x - tree.x, this.y - tree.y);
+              if (dtTree <= tree.r) {
+                this.treeCooldown = 0.45;
+                const nx = (this.x - tree.x) / Math.max(1, dtTree);
+                const ny = (this.y - tree.y) / Math.max(1, dtTree);
+                this.vx = this.vx * 0.48 + nx * 65;
+                this.vy = this.vy * 0.48 + ny * 65;
+                this.vz = Math.min(this.vz, -25);
+                this._registerCarom('tree', events);
+                break;
+              }
             }
           }
         }
       }
 
-      // C. Automatic Home Run Fence Gaps!
+      // C. Automatic Home Run Fence Gaps (or Overthrow Out-of-Play for thrown balls!)
       const currentlyFair = this.lockedFair === true || (this.lockedFair === null && isFairTerritory(this.x, this.y));
       for (const gap of FENCE_HR_GAPS) {
         if (gap.test(this.x, this.y)) {
+          if (this.isFromThrow) {
+            this.mode = 'dead';
+            if (!this.overthrowTriggered) {
+              this.overthrowTriggered = true;
+              events.push({ type: 'overthrow', baseName: this.throwTargetBase, reason: 'outTheGap', x: this.x, y: this.y });
+            }
+            return events;
+          }
           if (gap.id === 'bottom_open_gate') {
             if (this.lockedFair === true) {
               events.push({ type: 'gapHomeRun', gap });
@@ -546,11 +617,19 @@ export class BallPhysics {
         }
       }
 
-      // D. Outer Chain-Link Fence Segments (Over-the-fence HR vs Live Chain-Link Bounce / Carom!)
+      // D. Outer Chain-Link Fence Segments (Over-the-fence HR vs Live Chain-Link Bounce / Carom / Overthrow!)
       for (const seg of FENCE_SEGMENTS) {
         const hit = segmentIntersection(prevX, prevY, this.x, this.y, seg.x1, seg.y1, seg.x2, seg.y2);
         if (hit) {
           if (this.z > seg.height) {
+            if (this.isFromThrow) {
+              this.mode = 'dead';
+              if (!this.overthrowTriggered) {
+                this.overthrowTriggered = true;
+                events.push({ type: 'overthrow', baseName: this.throwTargetBase, reason: 'overFence', x: hit.x, y: hit.y });
+              }
+              return events;
+            }
             // Cleared the chain-link fence on the fly!
             if (currentlyFair) {
               events.push({ type: 'overFenceHomeRun', seg });
@@ -575,7 +654,16 @@ export class BallPhysics {
             this.vy = (this.vy - 2 * dot * ny) * 0.56;
             this.x = hit.x + nx * 4;
             this.y = hit.y + ny * 4;
-            this._registerCarom('fence', events);
+            if (this.isFromThrow) {
+              if (this.mode === 'throw') this.mode = 'inPlay';
+              events.push({ type: 'fenceBounce', x: hit.x, y: hit.y });
+              if (!this.overthrowTriggered && (this.isOverthrow || !isFairTerritory(hit.x, hit.y))) {
+                this.overthrowTriggered = true;
+                events.push({ type: 'overthrow', baseName: this.throwTargetBase, reason: 'fence', x: hit.x, y: hit.y });
+              }
+            } else {
+              this._registerCarom('fence', events);
+            }
             break;
           }
         }
@@ -590,7 +678,12 @@ export class BallPhysics {
             this.vz = Math.max(this.vz, 55);
             this.x = prevX;
             this.y = prevY;
+            if (this.isFromThrow && this.mode === 'throw') this.mode = 'inPlay';
             events.push({ type: 'benchBounce', x: this.x, y: this.y });
+            if (this.isFromThrow && !this.overthrowTriggered) {
+              this.overthrowTriggered = true;
+              events.push({ type: 'overthrow', baseName: this.throwTargetBase, reason: 'benches', x: this.x, y: this.y });
+            }
             break;
           }
         }

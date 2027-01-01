@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate all 24 Sol Bloom Kickball Coach voice clips using Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`).
+Generate all 25 Sol Bloom Kickball Coach voice clips using Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`).
 
 Usage:
   export GEMINI_API_KEY="your_api_key_from_aistudio"
@@ -40,6 +40,7 @@ COACH_CALLS = [
     ('pegOut',         "Pegged! You're out!",                                     'excited, lively schoolyard umpire call'),
     ('headShotSafe',   'Whoa, head shot! Safe!',                                  'protective, emphatic youth coach call'),
     ('caromOut',       "Carom catch! You're out!",                                'impressed, excited outdoor umpire call'),
+    ('overthrow',      'One base on an overthrow! Stop right there!',             'loud, booming outdoor schoolyard coach shouting across the field'),
     ('safe',           'Safe!',                                                   'loud, emphatic umpire safe call'),
     ('homeRun',        'Home run!',                                               'thrilled, booming sports announcer celebration'),
     ('swishHR',        'Nothing but net! Automatic home run!',                    'amazed, joyful, laughing sports coach celebration'),
@@ -165,7 +166,7 @@ def main() -> int:
         for fut in concurrent.futures.as_completed(futures):
             print(' ', fut.result())
 
-    print('ALL 24 GEMINI TTS COACH VOICE CLIPS READY!')
+    print(f'ALL {len(COACH_CALLS)} GEMINI TTS COACH VOICE CLIPS READY!')
     return 0
 
 

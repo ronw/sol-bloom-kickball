@@ -16,6 +16,7 @@ const BANNER_THEMES = {
   homeRun: { bg1: '#eab308', bg2: '#ca8a04', border: '#ffffff', text: '#1e1b4b', badge: 'AUTOMATIC HOME RUN!' },
   swishHR: { bg1: '#ec4899', bg2: '#7c3aed', border: '#fde047', text: '#ffffff', badge: 'BASKETBALL HOOP BONUS HR!' },
   carom: { bg1: '#10b981', bg2: '#047857', border: '#fef08a', text: '#ffffff', badge: 'SOL BLOOM CAROM RULE!' },
+  overthrow: { bg1: '#f59e0b', bg2: '#ea580c', border: '#fef08a', text: '#ffffff', badge: 'SOL BLOOM OVERTHROW RULE!' },
   newKid: { bg1: '#14b8a6', bg2: '#0f766e', border: '#ffffff', text: '#ffffff', badge: 'JOINING THE SMALLER TEAM!' },
   goingHome: { bg1: '#6366f1', bg2: '#4338ca', border: '#fbcfe8', text: '#ffffff', badge: 'CALLED HOME AT THE GATE!' },
   info: { bg1: '#1e293b', bg2: '#0f172a', border: '#38bdf8', text: '#f8fafc', badge: 'SOL BLOOM KICKBALL' }
@@ -36,7 +37,7 @@ export class BannerOverlay {
       duration,
       elapsed: 0
     };
-    if (!this.activeBanner || themeKey === 'waterBreak' || themeKey === 'lastLicks' || themeKey === 'swishHR') {
+    if (!this.activeBanner || themeKey === 'waterBreak' || themeKey === 'lastLicks' || themeKey === 'swishHR' || themeKey === 'overthrow') {
       this.activeBanner = item;
     } else {
       this.queue.push(item);

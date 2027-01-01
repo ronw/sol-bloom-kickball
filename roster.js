@@ -67,6 +67,7 @@ export const COACH_CONFIG = {
     pegOut: 'audio/coach/pegOut.mp3',
     headShotSafe: 'audio/coach/headShotSafe.mp3',
     caromOut: 'audio/coach/caromOut.mp3',
+    overthrow: 'audio/coach/overthrow.mp3',
     safe: 'audio/coach/safe.mp3',
     homeRun: 'audio/coach/homeRun.mp3',
     swishHR: 'audio/coach/swishHR.mp3',
@@ -93,6 +94,11 @@ export const COACH_CONFIG = {
     pegOut: ['PEGGED — YOU\'RE OUT!', 'CLEAN PEG BELOW THE SHOULDERS — OUT!'],
     headShotSafe: ['HEAD SHOT — SAFE!', 'TOO HIGH! ABOVE THE SHOULDERS — SAFE!'],
     caromOut: ['CAROM CATCH — YOU\'RE OUT!', 'CLEAN OFF THE CAROM — OUT!', 'PLAYGROUND CAROM — THAT\'S AN OUT!'],
+    overthrow: [
+      'ONE BASE ON AN OVERTHROW!!',
+      'OVERTHROW! ONE BASE ONLY — STOP RIGHT THERE!',
+      'HOLD UP — ONE BASE ON AN OVERTHROW!!'
+    ],
     safe: ['SAFE!', 'BEAT THE THROW — SAFE!', 'HANDS OFF — SAFE!'],
     homeRun: ['HOME RUN!!', 'OVER THE FENCE — HOME RUN!', 'THROUGH THE FENCE GAP — AUTOMATIC HOME RUN!'],
     swishHR: ['NOTHING BUT NET!! AUTOMATIC HOME RUN!', 'SWISH!! TWO POINTS AND A HOME RUN!'],

@@ -72,15 +72,9 @@ export class SoundSystem {
     const trigger = () => {
       this.pendingVoiceTimeout = null;
       if (this.muted) return;
-      const played = this.playVoiceClipIfConfigured(key, voiceClips);
-      if (!played && fallbackText && window.speechSynthesis) {
-        try {
-          const u = new SpeechSynthesisUtterance(fallbackText);
-          u.pitch = 0.85;
-          u.rate = 1.05;
-          u.volume = 0.95;
-          window.speechSynthesis.speak(u);
-        } catch (_) {}
+      const played = this.playVoiceClipIfConfigured(key, voiceClips, fallbackText);
+      if (!played) {
+        this._speakFallback(fallbackText);
       }
     };
 
@@ -92,11 +86,22 @@ export class SoundSystem {
     return true;
   }
 
+  _speakFallback(fallbackText = '') {
+    if (this.muted || !fallbackText || !window.speechSynthesis) return;
+    try {
+      const u = new SpeechSynthesisUtterance(fallbackText);
+      u.pitch = 0.85;
+      u.rate = 1.05;
+      u.volume = 0.95;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
   /**
    * Plays a voice clip configured in `roster.js` (`COACH_CONFIG.voiceClips`),
-   * preferring low-latency Web Audio buffer playback with HTMLAudioElement fallback.
+   * preferring low-latency Web Audio buffer playback with HTMLAudioElement / SpeechSynthesis fallback.
    */
-  playVoiceClipIfConfigured(key, voiceClips = {}) {
+  playVoiceClipIfConfigured(key, voiceClips = {}, fallbackText = '') {
     if (this.muted || !voiceClips || !voiceClips[key]) return false;
     const url = voiceClips[key];
 
@@ -113,12 +118,12 @@ export class SoundSystem {
           if (!this.muted) this._playDecodedVoiceBuffer(buf);
         })
         .catch(() => {
-          this._playHtmlAudioFallback(url);
+          this._playHtmlAudioFallback(url, fallbackText);
         });
       return true;
     }
 
-    return this._playHtmlAudioFallback(url);
+    return this._playHtmlAudioFallback(url, fallbackText);
   }
 
   _playDecodedVoiceBuffer(buffer) {
@@ -138,7 +143,7 @@ export class SoundSystem {
     src.start(0);
   }
 
-  _playHtmlAudioFallback(url) {
+  _playHtmlAudioFallback(url, fallbackText = '') {
     try {
       let audio = this.audioCache.get(url);
       if (!audio) {
@@ -147,9 +152,12 @@ export class SoundSystem {
       }
       audio.currentTime = 0;
       this.activeHtmlAudio = audio;
-      audio.play().catch(() => {});
+      audio.play().catch(() => {
+        this._speakFallback(fallbackText);
+      });
       return true;
     } catch (_) {
+      this._speakFallback(fallbackText);
       return false;
     }
   }
